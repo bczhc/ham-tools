@@ -2,6 +2,9 @@ package pers.zhc.android.memosink
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
@@ -9,6 +12,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -26,6 +31,29 @@ class MainActivity : AppCompatActivity() {
         val feedbackTextView = findViewById<TextView>(R.id.feedbackTextView)
         val recordButton = findViewById<Button>(R.id.recordButton)
         val inputEditText = findViewById<EditText>(R.id.inputEditText)
+        val toolbar = findViewById<MaterialToolbar>(R.id.tool_bar)
+        toolbar.setOnMenuItemClickListener {
+            when (it.itemId) {
+                R.id.menu_copy_timestamps -> {
+                    copyToClipboard(App.context, "timestamps", Database.queryAllTimestamps().joinToString("\n"))
+                    Toast.makeText(this, "复制成功", Toast.LENGTH_SHORT)
+                }
+
+                R.id.show_timestamps -> {
+                    val timestamps = Database.queryAllTimestamps()
+                        .map { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(it)) }
+                        .joinToString("\n")
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("所有记录时间")
+                        .setMessage(timestamps)
+                        .setPositiveButton("确定", null)
+                        .show()
+                }
+
+                else -> {}
+            }
+            true
+        }
 
         updateEntryCountTV()
 
@@ -116,6 +144,14 @@ class MainActivity : AppCompatActivity() {
         if (selectedDate != null && selectedTime != null) {
             feedbackTextView.text = "已选择: $selectedDate $selectedTime"
             feedbackTextView.visibility = TextView.VISIBLE
+        }
+    }
+
+    companion object {
+        fun copyToClipboard(context: Context, label: String, text: String) {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip = ClipData.newPlainText(label, text)
+            clipboard.setPrimaryClip(clip)
         }
     }
 }

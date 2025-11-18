@@ -21,6 +21,19 @@ object Database {
         )
     }
 
+    // New function to get all timestamps
+    fun queryAllTimestamps(): List<Long> {
+        val db = openDatabase()!!
+        val cursor = db.rawQuery("SELECT timestamp FROM record", null)
+        val timestamps = mutableListOf<Long>()
+        while (cursor.moveToNext()) {
+            timestamps.add(cursor.getLong(0))
+        }
+        cursor.close()
+        db.close()
+        return timestamps
+    }
+
     private fun openDatabase(): SQLiteDatabase? {
         val database = SQLiteDatabase.openOrCreateDatabase(dbPath, null).also {
             initDatabase(it)
