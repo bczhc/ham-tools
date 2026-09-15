@@ -1,0 +1,58 @@
+<template>
+  <div class="qso-list">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Time</th>
+          <th>Call</th>
+          <th>RSTs</th>
+          <th>RSTr</th>
+          <th>Freq</th>
+          <th>Mode</th>
+          <th>Comment</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="q in qsos"
+          :key="q.id"
+          @click="emit('select', q)"
+          @contextmenu.prevent="emit('contextmenu', q, $event)"
+        >
+          <td class="mono">{{ formatDate(q.date) }}</td>
+          <td class="mono">{{ formatTime(q.time) }}</td>
+          <td class="call">{{ q.call }}</td>
+          <td class="mono">{{ q.rstSent }}</td>
+          <td class="mono">{{ q.rstRcvd }}</td>
+          <td class="mono">{{ freqDisplay(q) }}</td>
+          <td>{{ q.mode }}</td>
+          <td class="comment">{{ q.comment }}</td>
+        </tr>
+        <tr v-if="qsos.length === 0">
+          <td colspan="8" class="empty">No records</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</template>
+
+<script setup lang="ts">
+import type { Qso } from "../types";
+import { formatDate, formatTime } from "../format";
+
+defineProps<{ qsos: Qso[] }>();
+const emit = defineEmits<{
+  select: [qso: Qso];
+  contextmenu: [qso: Qso, event: MouseEvent];
+}>();
+
+function freqDisplay(q: Qso): string {
+  if (q.freqRx) {
+    return `${q.freqRx} MHz (Rx) / ${q.freq} MHz (Tx)`;
+  }
+  if (q.freq) return `${q.freq} MHz`;
+  if (q.band) return q.band;
+  return "";
+}
+</script>
