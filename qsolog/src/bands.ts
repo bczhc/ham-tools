@@ -50,3 +50,7 @@ export function freqToBand(mhz: number): string | null {
   }
   return null;
 }
+
+export function isValidBand(band: string): boolean {
+  return BAND_NAMES.includes(band.trim().toLowerCase());
+}

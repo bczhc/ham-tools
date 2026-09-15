@@ -2,19 +2,35 @@ mod adi;
 mod config;
 mod db;
 mod model;
+mod profiles;
 
 use std::sync::Mutex;
 
 use rusqlite::Connection;
 use tauri::State;
 
-use model::{Config, Qso, SatQso};
+use model::{Config, Qso};
 
 struct AppState {
     db: db::Db,
 }
 
-const SATELLITE_TYPE: &str = "satellite";
+const QSO_TYPE: &str = "general";
+
+#[tauri::command]
+fn list_profiles() -> Result<Vec<profiles::StationProfile>, String> {
+    profiles::list_profiles()
+}
+
+#[tauri::command]
+fn save_profile(profile: profiles::StationProfile) -> Result<(), String> {
+    profiles::save_profile(&profile)
+}
+
+#[tauri::command]
+fn delete_profile(id: String) -> Result<(), String> {
+    profiles::delete_profile(&id)
+}
 
 #[tauri::command]
 fn get_config() -> Config {
@@ -27,22 +43,18 @@ fn save_config(info: Config) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn list_qsos(state: State<'_, AppState>, qso_type: String) -> Result<Vec<Qso>, String> {
-    db::list(&state.db, &qso_type)
+fn list_qsos(state: State<'_, AppState>) -> Result<Vec<Qso>, String> {
+    db::list(&state.db, QSO_TYPE)
 }
 
 #[tauri::command]
-fn insert_qso(state: State<'_, AppState>, qso_type: String, qso: Qso) -> Result<i64, String> {
-    db::insert(&state.db, &qso_type, &qso)
+fn insert_qso(state: State<'_, AppState>, qso: Qso) -> Result<i64, String> {
+    db::insert(&state.db, QSO_TYPE, &qso)
 }
 
 #[tauri::command]
-fn check_duplicate(
-    state: State<'_, AppState>,
-    qso_type: String,
-    qso: Qso,
-) -> Result<Vec<Qso>, String> {
-    db::check_duplicate(&state.db, &qso_type, &qso)
+fn check_duplicate(state: State<'_, AppState>, qso: Qso) -> Result<Vec<Qso>, String> {
+    db::check_duplicate(&state.db, QSO_TYPE, &qso)
 }
 
 #[tauri::command]
@@ -51,84 +63,28 @@ fn build_adi(qso: Qso) -> String {
 }
 
 #[tauri::command]
-fn delete_qso(state: State<'_, AppState>, qso_type: String, id: i64) -> Result<(), String> {
-    db::delete(&state.db, &qso_type, id)
+fn delete_qso(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    db::delete(&state.db, QSO_TYPE, id)
 }
 
 #[tauri::command]
-fn update_qso(state: State<'_, AppState>, qso_type: String, qso: Qso) -> Result<(), String> {
-    db::update(&state.db, &qso_type, &qso)
-}
-
-#[tauri::command]
-fn list_sat_qsos(state: State<'_, AppState>) -> Result<Vec<SatQso>, String> {
-    db::list_sat(&state.db, SATELLITE_TYPE)
-}
-
-#[tauri::command]
-fn insert_sat_qso(state: State<'_, AppState>, qso: SatQso) -> Result<i64, String> {
-    db::insert_sat(&state.db, SATELLITE_TYPE, &qso)
-}
-
-#[tauri::command]
-fn update_sat_qso(state: State<'_, AppState>, qso: SatQso) -> Result<(), String> {
-    db::update_sat(&state.db, SATELLITE_TYPE, &qso)
-}
-
-#[tauri::command]
-fn delete_sat_qso(state: State<'_, AppState>, id: i64) -> Result<(), String> {
-    db::delete_sat(&state.db, SATELLITE_TYPE, id)
-}
-
-#[tauri::command]
-fn build_sat_adi(qso: SatQso) -> String {
-    adi::sat_record(&qso)
+fn update_qso(state: State<'_, AppState>, qso: Qso) -> Result<(), String> {
+    db::update(&state.db, QSO_TYPE, &qso)
 }
 
 #[tauri::command]
 async fn export_adi(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
-    qso_type: Option<String>,
 ) -> Result<Option<String>, String> {
-    let label = qso_type.as_deref().unwrap_or("all").to_string();
-
-    let mut general: Vec<Qso> = Vec::new();
-    let mut sat: Vec<SatQso> = Vec::new();
-    match qso_type {
-        Some(t) => {
-            if t == SATELLITE_TYPE {
-                sat.extend(db::list_sat(&state.db, &t)?);
-            } else {
-                general.extend(db::list(&state.db, &t)?);
-            }
-        }
-        None => {
-            for t in db::list_types(&state.db)? {
-                if t == SATELLITE_TYPE {
-                    sat.extend(db::list_sat(&state.db, &t)?);
-                } else {
-                    general.extend(db::list(&state.db, &t)?);
-                }
-            }
-        }
-    }
-
-    let mut content = adi::header();
-    for q in &general {
-        content.push_str(&adi::record(q));
-        content.push_str("<EOR>\n");
-    }
-    for q in &sat {
-        content.push_str(&adi::sat_record(q));
-        content.push_str("<EOR>\n");
-    }
+    let all = db::list(&state.db, QSO_TYPE)?;
+    let content = adi::export(&all);
 
     use tauri_plugin_dialog::DialogExt;
     let picked = app
         .dialog()
         .file()
-        .set_file_name(format!("qsolog_{}.adi", label))
+        .set_file_name("qsolog.adi".to_string())
         .add_filter("ADIF", &["adi", "adif"])
         .blocking_save_file();
 
@@ -157,6 +113,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .invoke_handler(tauri::generate_handler![
+            list_profiles,
+            save_profile,
+            delete_profile,
             get_config,
             save_config,
             list_qsos,
@@ -165,11 +124,6 @@ pub fn run() {
             build_adi,
             delete_qso,
             update_qso,
-            list_sat_qsos,
-            insert_sat_qso,
-            update_sat_qso,
-            delete_sat_qso,
-            build_sat_adi,
             export_adi
         ])
         .run(tauri::generate_context!())

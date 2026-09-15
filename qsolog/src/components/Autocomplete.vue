@@ -1,6 +1,7 @@
 <template>
   <div class="ac-wrap">
     <input
+      ref="inputEl"
       :value="modelValue"
       :class="inputClass"
       @input="onInput"
@@ -8,7 +9,7 @@
       @blur="onBlur"
       @keydown="onKeydown"
     />
-    <div v-if="open && filtered.length" class="ac-dropdown">
+    <div v-if="open && filtered.length" class="ac-dropdown" :style="dropStyle">
       <button
         v-for="(o, i) in filtered"
         :key="o"
@@ -24,7 +25,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 const props = withDefaults(
   defineProps<{
@@ -43,15 +44,52 @@ const emit = defineEmits<{
   "tab-complete": [];
 }>();
 
+const inputEl = ref<HTMLInputElement | null>(null);
 const open = ref(false);
 const idx = ref(-1);
 
 const filtered = computed(() => {
   const q = props.modelValue.trim().toUpperCase();
   if (!q) return [];
-  return props.options
-    .filter((o) => o.toUpperCase().startsWith(q) && o.toUpperCase() !== q)
-    .slice(0, 20);
+  return props.options.filter((o) => o.toUpperCase().startsWith(q)).slice(0, 20);
+});
+
+const dropPos = ref<{ top: number; left: number; width: number } | null>(null);
+const dropStyle = computed(() => {
+  if (!dropPos.value) return {};
+  return {
+    top: `${dropPos.value.top}px`,
+    left: `${dropPos.value.left}px`,
+    minWidth: `${dropPos.value.width}px`,
+  };
+});
+
+function positionDropdown() {
+  const el = inputEl.value;
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  dropPos.value = { top: r.bottom + 2, left: r.left, width: r.width };
+}
+
+watch(open, async (v) => {
+  if (v) {
+    await nextTick();
+    positionDropdown();
+  }
+});
+
+function onWindowScroll() {
+  if (open.value) positionDropdown();
+}
+
+onMounted(() => {
+  window.addEventListener("scroll", onWindowScroll, true);
+  window.addEventListener("resize", onWindowScroll);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("scroll", onWindowScroll, true);
+  window.removeEventListener("resize", onWindowScroll);
 });
 
 function onInput(e: Event) {

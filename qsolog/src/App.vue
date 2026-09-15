@@ -3,34 +3,15 @@
     <!-- 上半部分：日志列表 -->
     <section class="panel list-panel">
       <header class="list-header">
-        <span class="title">{{ typeLabel(qsoType) }} 日志</span>
-        <div class="dropdown">
-          <button tabindex="-1" @click.stop="exportMenuOpen = !exportMenuOpen">导出 ADI ▾</button>
-          <div v-if="exportMenuOpen" class="dropdown-menu" @click.stop>
-            <button tabindex="-1" @click="doExport('current')">导出当前类型</button>
-            <button tabindex="-1" @click="doExport('all')">导出全部类型</button>
-          </div>
-        </div>
+        <span class="title">QSO Log</span>
+        <button tabindex="-1" class="export-btn" @click="doExport">导出 ADI</button>
       </header>
-      <QsoList v-if="qsoType === 'general'" :qsos="qsos" @select="openEdit" @contextmenu="onGeneralContext" />
-      <SatList v-else :qsos="satQsos" @select="openSatEdit" @contextmenu="onSatContext" />
+      <QsoList :qsos="qsos" @select="openEdit" @contextmenu="onListContext" />
     </section>
 
     <!-- 下半部分：记录日志 -->
     <section class="panel entry-panel">
-      <div class="type-switch">
-        <button
-          v-for="t in QSO_TYPES"
-          :key="t"
-          tabindex="-1"
-          :class="{ active: t === qsoType }"
-          @click="switchType(t)"
-        >
-          {{ typeLabel(t) }}
-        </button>
-      </div>
-
-      <div v-if="qsoType === 'general'" class="entry-body">
+      <div class="entry-body">
         <div class="entry-main">
           <div class="row">
             <label class="field">
@@ -59,6 +40,12 @@
               <input type="checkbox" tabindex="-1" v-model="auto" @change="onAutoToggle" />
               <span>Auto</span>
             </label>
+            <div class="dropdown">
+              <button tabindex="-1" @click.stop="quickLogMenuOpen = !quickLogMenuOpen">Quick Log ▾</button>
+              <div v-if="quickLogMenuOpen" class="dropdown-menu" @click.stop>
+                <button tabindex="-1" @click="openQuickLog">Satellite</button>
+              </div>
+            </div>
             <Clock />
           </div>
 
@@ -104,13 +91,13 @@
               <span class="label">Band</span>
               <span class="input-group">
                 <template v-if="!split">
-                  <Autocomplete v-model="form.band" :options="BAND_NAMES" input-class="w-band" :uppercase="false" @tab-complete="focusLinear(1)" />
+                  <Autocomplete v-model="form.band" :options="BAND_NAMES" :input-class="{ 'w-band': true, invalid: bandInvalid }" :uppercase="false" @tab-complete="focusLinear(1)" />
                 </template>
                 <template v-else>
                   <span class="unit">Rx</span>
-                  <Autocomplete v-model="form.bandRx" :options="BAND_NAMES" input-class="w-band" :uppercase="false" @tab-complete="focusLinear(1)" />
+                  <Autocomplete v-model="form.bandRx" :options="BAND_NAMES" :input-class="{ 'w-band': true, invalid: bandRxInvalid }" :uppercase="false" @tab-complete="focusLinear(1)" />
                   <span class="unit">Tx</span>
-                  <Autocomplete v-model="form.band" :options="BAND_NAMES" input-class="w-band" :uppercase="false" @tab-complete="focusLinear(1)" />
+                  <Autocomplete v-model="form.band" :options="BAND_NAMES" :input-class="{ 'w-band': true, invalid: bandInvalid }" :uppercase="false" @tab-complete="focusLinear(1)" />
                 </template>
               </span>
             </label>
@@ -124,6 +111,7 @@
             <fieldset class="info-block">
               <legend>Contact Station</legend>
               <div class="info-row">
+                <label class="field"><span class="label">OP</span><input v-model="form.op" /></label>
                 <label class="field"><span class="label">QTH</span><input v-model="form.qth" /></label>
                 <label class="field"><span class="label">RIG</span><input v-model="form.rig" /></label>
                 <label class="field"><span class="label">ANT</span><input v-model="form.ant" /></label>
@@ -134,11 +122,15 @@
             <fieldset class="info-block">
               <legend>Logging Station</legend>
               <div class="info-row">
+                <label class="field"><span class="label">OP</span><input v-model="config.myOp" /></label>
                 <label class="field"><span class="label">QTH</span><input v-model="config.myQth" /></label>
                 <label class="field"><span class="label">RIG</span><input v-model="config.myRig" /></label>
                 <label class="field"><span class="label">ANT</span><input v-model="config.myAnt" /></label>
                 <label class="field"><span class="label">PWR</span><input type="number" step="any" :value="config.myPwr" @input="onMyPwrInput" /></label>
                 <label class="field"><span class="label">My Grid</span><input :value="config.myGrid" @input="onMyGridInput" /></label>
+              </div>
+              <div class="manage-row">
+                <button tabindex="-1" class="manage-btn" @click="manageOpen = true">Manage</button>
               </div>
             </fieldset>
           </div>
@@ -151,37 +143,57 @@
           </label>
           <label class="field">
             <span class="label">Note</span>
-            <textarea v-model="form.note" rows="10"></textarea>
+            <textarea v-model="form.note" rows="8"></textarea>
           </label>
           <button tabindex="-1" class="submit" @click="submit">Log QSO</button>
+          <button tabindex="-1" class="more-btn" @click="moreInfoOpen = true">More Info</button>
         </div>
       </div>
-
-      <SatelliteForm
-        v-else
-        ref="satForm"
-        :config="config"
-        @submitted="refreshList"
-        @toast="showToast"
-      />
     </section>
 
     <EditModal v-if="editing" :qso="editing" @close="closeEdit" @save="saveEdit" />
-    <SatEditModal v-if="satEditing" :qso="satEditing" @close="closeSatEdit" @save="saveSatEdit" />
     <DuplicateModal v-if="dups.length" :dups="dups" @confirm="confirmDup" @cancel="cancelDup" />
 
-    <div v-if="modeWarning" class="modal-backdrop">
+    <div v-if="enumWarning" class="modal-backdrop">
       <div class="modal">
         <header class="modal-header">
-          <h3>Unknown Mode</h3>
+          <h3>Invalid Enum Values</h3>
         </header>
-        <p>Mode "{{ modeWarning.mode }}" is not in the ADIF MODE/SUBMODE enumeration. Save anyway?</p>
+        <p>The following values are not in the ADIF enumeration:</p>
+        <ul class="dup-list">
+          <li v-for="m in enumWarning.messages" :key="m" class="mono">{{ m }}</li>
+        </ul>
+        <p>Continue anyway?</p>
         <footer class="modal-footer">
-          <button tabindex="-1" class="primary" @click="confirmModeWarning">Save anyway</button>
-          <button tabindex="-1" @click="cancelModeWarning">Cancel</button>
+          <button tabindex="-1" class="primary" @click="confirmEnumWarning">Continue anyway</button>
+          <button tabindex="-1" @click="enumWarning = null">Cancel</button>
         </footer>
       </div>
     </div>
+
+    <MoreInfoModal
+      v-if="moreInfoOpen"
+      :prop-mode="form.propMode"
+      :sat-name="form.satName"
+      @update:prop-mode="form.propMode = $event"
+      @update:sat-name="form.satName = $event"
+      @close="moreInfoOpen = false"
+    />
+
+    <QuickLogModal
+      v-if="quickLogOpen"
+      :config="config"
+      @fill="onQuickLogFill"
+      @toast="showToast"
+      @close="quickLogOpen = false"
+    />
+
+    <ManageModal
+      v-if="manageOpen"
+      :config="config"
+      @fill="onProfileFill"
+      @close="manageOpen = false"
+    />
 
     <!-- 列表右键菜单 -->
     <div v-if="ctxMenu" class="ctx-layer">
@@ -214,24 +226,21 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
-import { QSO_TYPES, type Config, type Qso, type QsoType, type SatQso } from "./types";
-import { ADIF_MODES, isValidMode } from "./modes";
-import { BAND_NAMES, freqToBand } from "./bands";
+import type { Config, Qso, StationProfile } from "./types";
+import { ADIF_MODES, isValidMode, isValidPropMode } from "./modes";
+import { BAND_NAMES, freqToBand, isValidBand } from "./bands";
 import { formatDate, formatTime } from "./format";
 import * as api from "./api";
 import QsoList from "./components/QsoList.vue";
 import EditModal from "./components/EditModal.vue";
 import DuplicateModal from "./components/DuplicateModal.vue";
 import Clock from "./components/Clock.vue";
-import SatList from "./components/SatList.vue";
-import SatEditModal from "./components/SatEditModal.vue";
-import SatelliteForm from "./components/SatelliteForm.vue";
 import Autocomplete from "./components/Autocomplete.vue";
+import MoreInfoModal from "./components/MoreInfoModal.vue";
+import QuickLogModal from "./components/QuickLogModal.vue";
+import ManageModal from "./components/ManageModal.vue";
 
-const qsoType = ref<QsoType>("general");
 const qsos = ref<Qso[]>([]);
-const satQsos = ref<SatQso[]>([]);
-const satForm = ref<InstanceType<typeof SatelliteForm> | null>(null);
 
 const EMPTY: Qso = {
   call: "",
@@ -248,33 +257,43 @@ const EMPTY: Qso = {
   myGrid: "",
   comment: "",
   note: "",
+  op: "",
   qth: "",
   rig: "",
   ant: "",
   pwr: "",
+  myOp: "",
   myQth: "",
   myRig: "",
   myAnt: "",
   myPwr: "",
+  propMode: "",
+  satName: "",
 };
 
 const form = reactive<Qso>({ ...EMPTY });
 
 const config = reactive<Config>({
+  myOp: "",
   myQth: "",
   myRig: "",
   myAnt: "",
   myPwr: "",
+  myGrid: "",
   satName: "",
   uplinkBand: "",
   downlinkBand: "",
-  myGrid: "",
 });
 
 const auto = ref(true);
 const split = ref(false);
 
 const modeInvalid = computed(() => form.mode.trim() !== "" && !isValidMode(form.mode));
+const bandInvalid = computed(() => form.band.trim() !== "" && !isValidBand(form.band));
+const bandRxInvalid = computed(() => form.bandRx.trim() !== "" && !isValidBand(form.bandRx));
+const propModeInvalid = computed(
+  () => form.propMode.trim() !== "" && !isValidPropMode(form.propMode)
+);
 
 const callInput = ref<HTMLInputElement | null>(null);
 const dateInput = ref<HTMLInputElement | null>(null);
@@ -283,18 +302,20 @@ const freqInput = ref<HTMLInputElement | null>(null);
 const freqRxInput = ref<HTMLInputElement | null>(null);
 
 const editing = ref<Qso | null>(null);
-const satEditing = ref<SatQso | null>(null);
 const dups = ref<Qso[]>([]);
 const pendingQso = ref<Qso | null>(null);
 const clearSnapshot = ref<Partial<Qso> | null>(null);
+const enumWarning = ref<{ qso: Qso; messages: string[] } | null>(null);
 
 const toastMsg = ref("");
 let toastTimer: number | undefined;
 
-const exportMenuOpen = ref(false);
+const quickLogMenuOpen = ref(false);
+const quickLogOpen = ref(false);
+const moreInfoOpen = ref(false);
+const manageOpen = ref(false);
 
 interface CtxItem {
-  kind: "general" | "satellite";
   id: number;
   call: string;
   date: string;
@@ -302,7 +323,6 @@ interface CtxItem {
 }
 const ctxMenu = ref<{ item: CtxItem; x: number; y: number } | null>(null);
 const deleteTarget = ref<CtxItem | null>(null);
-const modeWarning = ref<{ qso: Qso; mode: string } | null>(null);
 
 function pad(n: number): string {
   return n.toString().padStart(2, "0");
@@ -316,10 +336,6 @@ function utcDate(): string {
 function utcTime(): string {
   const d = new Date();
   return `${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}`;
-}
-
-function typeLabel(t: string): string {
-  return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
 function formatGrid(s: string): string {
@@ -400,8 +416,6 @@ function moveFocusSpatial(dir: "up" | "down" | "left" | "right") {
     }
     if (!inDir) continue;
 
-    // For horizontal movement prefer fields on the same row (vertical overlap);
-    // for vertical movement prefer fields in the same column (horizontal overlap).
     const overlap = horizontal
       ? r.top < cur.bottom && r.bottom > cur.top
       : r.left < cur.right && r.right > cur.left;
@@ -544,6 +558,7 @@ function buildQso(): Qso {
   q.myAnt = config.myAnt;
   q.myPwr = config.myPwr;
   q.myGrid = formatGrid(config.myGrid.trim());
+  q.myOp = config.myOp;
   return q;
 }
 
@@ -564,8 +579,17 @@ function isValidDate(d: string): boolean {
   return day >= 1 && day <= dim;
 }
 
+function invalidEnumMessages(): string[] {
+  const msgs: string[] = [];
+  if (form.mode.trim() && !isValidMode(form.mode)) msgs.push(`MODE: ${form.mode}`);
+  if (form.band.trim() && !isValidBand(form.band)) msgs.push(`BAND: ${form.band}`);
+  if (form.bandRx.trim() && !isValidBand(form.bandRx)) msgs.push(`BAND_RX: ${form.bandRx}`);
+  if (form.propMode.trim() && !isValidPropMode(form.propMode))
+    msgs.push(`PROP_MODE: ${form.propMode}`);
+  return msgs;
+}
+
 async function submit() {
-  if (qsoType.value !== "general") return; // Satellite 表单尚未实现
   if (!form.call.trim()) {
     showToast("Call is required");
     focusCall();
@@ -584,15 +608,16 @@ async function submit() {
   }
 
   const q = buildQso();
-  if (form.mode.trim() !== "" && !isValidMode(q.mode)) {
-    modeWarning.value = { qso: q, mode: q.mode };
+  const invalidMsgs = invalidEnumMessages();
+  if (invalidMsgs.length > 0) {
+    enumWarning.value = { qso: q, messages: invalidMsgs };
     return;
   }
   await dedupAndInsert(q);
 }
 
 async function dedupAndInsert(q: Qso) {
-  const found = await api.checkDuplicate(qsoType.value, q);
+  const found = await api.checkDuplicate(q);
   if (found.length > 0) {
     dups.value = found;
     pendingQso.value = q;
@@ -601,19 +626,8 @@ async function dedupAndInsert(q: Qso) {
   await doInsert(q);
 }
 
-async function confirmModeWarning() {
-  const m = modeWarning.value;
-  modeWarning.value = null;
-  if (!m) return;
-  await dedupAndInsert(m.qso);
-}
-
-function cancelModeWarning() {
-  modeWarning.value = null;
-}
-
 async function doInsert(q: Qso) {
-  await api.insertQso(qsoType.value, q);
+  await api.insertQso(q);
   await api.saveConfig({ ...config });
   await refreshList();
   resetAfterSubmit();
@@ -634,10 +648,13 @@ function resetAfterSubmit() {
     grid: "",
     comment: "",
     note: "",
+    op: "",
     qth: "",
     rig: "",
     ant: "",
     pwr: "",
+    propMode: "",
+    satName: "",
   });
   auto.value = true;
   clearSnapshot.value = null;
@@ -659,10 +676,13 @@ function clearForm() {
     grid: form.grid,
     comment: form.comment,
     note: form.note,
+    op: form.op,
     qth: form.qth,
     rig: form.rig,
     ant: form.ant,
     pwr: form.pwr,
+    propMode: form.propMode,
+    satName: form.satName,
   };
   Object.assign(form, {
     call: "",
@@ -678,10 +698,13 @@ function clearForm() {
     grid: "",
     comment: "",
     note: "",
+    op: "",
     qth: "",
     rig: "",
     ant: "",
     pwr: "",
+    propMode: "",
+    satName: "",
   });
 }
 
@@ -704,6 +727,12 @@ function cancelDup() {
   pendingQso.value = null;
 }
 
+async function confirmEnumWarning() {
+  const w = enumWarning.value;
+  enumWarning.value = null;
+  if (w) await dedupAndInsert(w.qso);
+}
+
 function openEdit(q: Qso) {
   editing.value = q;
 }
@@ -713,51 +742,19 @@ function closeEdit() {
 }
 
 async function saveEdit(q: Qso) {
-  await api.updateQso(qsoType.value, q);
+  await api.updateQso(q);
   await refreshList();
   editing.value = null;
   showToast("Saved");
 }
 
-function openSatEdit(q: SatQso) {
-  satEditing.value = q;
-}
-
-function closeSatEdit() {
-  satEditing.value = null;
-}
-
-async function saveSatEdit(q: SatQso) {
-  await api.updateSatQso(q);
-  await refreshList();
-  satEditing.value = null;
-  showToast("Saved");
-}
-
-async function switchType(t: QsoType) {
-  qsoType.value = t;
-  await refreshList();
-}
-
 async function refreshList() {
-  if (qsoType.value === "satellite") {
-    satQsos.value = await api.listSatQsos();
-  } else {
-    qsos.value = await api.listQsos(qsoType.value);
-  }
+  qsos.value = await api.listQsos();
 }
 
-function onGeneralContext(qso: Qso, e: MouseEvent) {
+function onListContext(qso: Qso, e: MouseEvent) {
   ctxMenu.value = {
-    item: { kind: "general", id: qso.id!, call: qso.call, date: qso.date, time: qso.time },
-    x: e.clientX,
-    y: e.clientY,
-  };
-}
-
-function onSatContext(qso: SatQso, e: MouseEvent) {
-  ctxMenu.value = {
-    item: { kind: "satellite", id: qso.id!, call: qso.call, date: qso.date, time: qso.time },
+    item: { id: qso.id!, call: qso.call, date: qso.date, time: qso.time },
     x: e.clientX,
     y: e.clientY,
   };
@@ -777,23 +774,62 @@ async function confirmDelete() {
   const item = deleteTarget.value;
   deleteTarget.value = null;
   if (!item) return;
-  if (item.kind === "satellite") {
-    await api.deleteSatQso(item.id);
-  } else {
-    await api.deleteQso(qsoType.value, item.id);
-  }
+  await api.deleteQso(item.id);
   await refreshList();
   showToast(`Deleted ${item.call}`);
 }
 
-async function doExport(kind: "current" | "all") {
-  exportMenuOpen.value = false;
+async function doExport() {
   try {
-    const p = await api.exportAdi(kind === "current" ? qsoType.value : null);
+    const p = await api.exportAdi();
     if (p) showToast(`Exported to ${p}`);
   } catch (e) {
     showToast(`Export failed: ${e}`);
   }
+}
+
+function openQuickLog() {
+  quickLogMenuOpen.value = false;
+  quickLogOpen.value = true;
+}
+
+function onQuickLogFill(payload: {
+  date: string;
+  time: string;
+  call: string;
+  mode: string;
+  satName: string;
+  uplinkBand: string;
+  downlinkBand: string;
+  myGrid: string;
+  theirGrid: string;
+  note: string;
+}) {
+  form.date = payload.date;
+  form.time = payload.time;
+  form.call = payload.call;
+  form.mode = payload.mode;
+  form.band = payload.uplinkBand;
+  form.bandRx = payload.downlinkBand;
+  form.grid = payload.theirGrid;
+  form.note = payload.note;
+  form.satName = payload.satName;
+  form.propMode = "SAT";
+  config.myGrid = payload.myGrid;
+  auto.value = false;
+  quickLogOpen.value = false;
+  focusCall();
+}
+
+function onProfileFill(p: StationProfile) {
+  config.myOp = p.myOp;
+  config.myQth = p.myQth;
+  config.myRig = p.myRig;
+  config.myAnt = p.myAnt;
+  config.myPwr = p.myPwr;
+  config.myGrid = p.myGrid;
+  manageOpen.value = false;
+  showToast("Profile filled");
 }
 
 function showToast(msg: string) {
@@ -805,7 +841,7 @@ function showToast(msg: string) {
 }
 
 function onWindowClick() {
-  exportMenuOpen.value = false;
+  quickLogMenuOpen.value = false;
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -819,13 +855,13 @@ function onKeydown(e: KeyboardEvent) {
     }
     return;
   }
-  if (modeWarning.value) {
+  if (enumWarning.value) {
     if (e.key === "Escape") {
       e.preventDefault();
-      cancelModeWarning();
+      enumWarning.value = null;
     } else if (e.key === "Enter") {
       e.preventDefault();
-      confirmModeWarning();
+      confirmEnumWarning();
     }
     return;
   }
@@ -833,13 +869,6 @@ function onKeydown(e: KeyboardEvent) {
     if (e.key === "Escape") {
       e.preventDefault();
       closeEdit();
-    }
-    return;
-  }
-  if (satEditing.value) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      closeSatEdit();
     }
     return;
   }
@@ -861,8 +890,7 @@ function onKeydown(e: KeyboardEvent) {
   const key = e.key.toLowerCase();
   if (e.ctrlKey && key === "enter") {
     e.preventDefault();
-    if (qsoType.value === "satellite") satForm.value?.submitSat();
-    else submit();
+    submit();
     return;
   }
   if (e.ctrlKey && key === "l") {
@@ -907,19 +935,13 @@ function onKeydown(e: KeyboardEvent) {
   if (e.key === "Enter") {
     const t = e.target as HTMLElement | null;
     if (t && t.tagName === "TEXTAREA") return; // Note 内 Enter 换行
-    if (qsoType.value === "satellite") {
-      e.preventDefault();
-      satForm.value?.submitSat();
-      return;
-    }
     e.preventDefault();
     submit();
     return;
   }
   if (e.key === "Escape") {
     e.preventDefault();
-    if (qsoType.value === "satellite") satForm.value?.clearSat();
-    else clearForm();
+    clearForm();
   }
 }
 
@@ -1002,6 +1024,19 @@ body {
   font-size: 15px;
 }
 
+.export-btn {
+  padding: 6px 14px;
+  border: 1px solid #d4dae3;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.export-btn:hover {
+  background: #f4f7fb;
+}
+
 .qso-list {
   flex: 1;
   overflow: auto;
@@ -1062,31 +1097,6 @@ body {
   padding: 12px 14px 14px;
 }
 
-.type-switch {
-  display: inline-flex;
-  background: #eef2f7;
-  border-radius: 8px;
-  padding: 3px;
-  margin-bottom: 12px;
-}
-
-.type-switch button {
-  border: none;
-  background: transparent;
-  padding: 6px 18px;
-  cursor: pointer;
-  font-size: 13px;
-  border-radius: 6px;
-  color: #475569;
-}
-
-.type-switch button.active {
-  background: #fff;
-  color: #1d4ed8;
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
-}
-
 .entry-body {
   display: flex;
   gap: 16px;
@@ -1142,6 +1152,16 @@ body {
   border-color: #3b82f6;
 }
 
+.field input:disabled {
+  background: #f1f4f8;
+  color: #94a3b8;
+}
+
+.field textarea {
+  resize: vertical;
+  width: 100%;
+}
+
 .field input.invalid {
   border-color: #dc2626;
 }
@@ -1156,10 +1176,8 @@ body {
 }
 
 .ac-dropdown {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 70;
+  position: fixed;
+  z-index: 300;
   min-width: 140px;
   max-height: 220px;
   overflow: auto;
@@ -1187,35 +1205,6 @@ body {
   background: #f0f6ff;
 }
 
-.edit-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px 12px;
-  margin: 10px 0;
-}
-
-.edit-grid .field input {
-  width: 100%;
-}
-
-.note-field {
-  margin: 4px 0 0;
-}
-
-.note-field textarea {
-  width: 100%;
-}
-
-.field input:disabled {
-  background: #f1f4f8;
-  color: #94a3b8;
-}
-
-.field textarea {
-  resize: vertical;
-  width: 100%;
-}
-
 .w-date {
   width: 116px;
 }
@@ -1236,9 +1225,6 @@ body {
 }
 .w-band {
   width: 72px;
-}
-.w-grid {
-  width: 96px;
 }
 
 .input-group {
@@ -1309,11 +1295,31 @@ body {
 
 .info-row .field {
   flex: 1;
-  min-width: 80px;
+  min-width: 70px;
 }
 
 .info-row .field input {
   width: 100%;
+}
+
+.manage-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.manage-btn {
+  padding: 3px 10px;
+  font-size: 12px;
+  border: 1px solid #d4dae3;
+  border-radius: 5px;
+  background: #fff;
+  cursor: pointer;
+  color: #475569;
+}
+
+.manage-btn:hover {
+  background: #f4f7fb;
 }
 
 .submit {
@@ -1331,11 +1337,18 @@ body {
   background: #1d4ed8;
 }
 
-.entry-placeholder {
-  padding: 40px;
-  text-align: center;
-  color: #94a3b8;
-  font-size: 15px;
+.more-btn {
+  padding: 8px;
+  font-size: 13px;
+  border: 1px solid #d4dae3;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+  color: #475569;
+}
+
+.more-btn:hover {
+  background: #f4f7fb;
 }
 
 /* 下拉菜单 */
@@ -1346,7 +1359,7 @@ body {
 .dropdown-menu {
   position: absolute;
   top: calc(100% + 4px);
-  right: 0;
+  left: 0;
   min-width: 150px;
   background: #fff;
   border: 1px solid #e3e8ef;
@@ -1371,9 +1384,7 @@ body {
   background: #f0f6ff;
 }
 
-/* 按钮 */
-.list-header button,
-.export-buttons button {
+.dropdown > button {
   padding: 6px 14px;
   border: 1px solid #d4dae3;
   border-radius: 6px;
@@ -1382,7 +1393,7 @@ body {
   font-size: 13px;
 }
 
-.list-header button:hover {
+.dropdown > button:hover {
   background: #f4f7fb;
 }
 
@@ -1433,21 +1444,23 @@ body {
   color: #475569;
 }
 
-.detail-grid dl {
+.edit-grid {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 5px 16px;
-  margin: 12px 0;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px 12px;
+  margin: 10px 0;
 }
 
-.detail-grid dt {
-  color: #64748b;
-  font-size: 12px;
+.edit-grid .field input {
+  width: 100%;
 }
 
-.detail-grid dd {
-  margin: 0;
-  white-space: pre-wrap;
+.note-field {
+  margin: 4px 0 0;
+}
+
+.note-field textarea {
+  width: 100%;
 }
 
 .adi {

@@ -252,3 +252,50 @@ export const ADIF_MODES = [
 export function isValidMode(mode: string): boolean {
   return ADIF_MODES.includes(mode.trim().toUpperCase());
 }
+
+// ADIF Propagation Mode enumeration.
+export const PROP_MODES = [
+  "AS",
+  "AUE",
+  "AUR",
+  "BS",
+  "ECH",
+  "EME",
+  "ES",
+  "F2",
+  "FAI",
+  "GWAVE",
+  "INTERNET",
+  "ION",
+  "IRL",
+  "LOS",
+  "MS",
+  "RPT",
+  "RS",
+  "SAT",
+  "TEP",
+  "TR",
+];
+
+export function isValidPropMode(pm: string): boolean {
+  return PROP_MODES.includes(pm.trim().toUpperCase());
+}
+
+// Common satellite names for the Satellite Name autocomplete (free text, not
+// a strict ADIF enumeration).
+export const SAT_NAMES = [
+  "AO-7",
+  "AO-73",
+  "AO-85",
+  "AO-91",
+  "AO-92",
+  "CAS-4A",
+  "CAS-4B",
+  "FO-29",
+  "ISS",
+  "PO-101",
+  "RS-44",
+  "SO-50",
+  "TEVEL-1",
+  "TEVEL-2",
+];

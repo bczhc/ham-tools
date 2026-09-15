@@ -1,4 +1,4 @@
-use crate::model::{Qso, SatQso};
+use crate::model::Qso;
 
 const ADIF_VERSION: &str = "3.1.7";
 const PROGRAM_ID: &str = "qsolog";
@@ -266,17 +266,21 @@ fn qso_record(q: &Qso) -> String {
         }
         None => emit(&mut s, "MODE", &mode_upper, None),
     }
+    emit(&mut s, "PROP_MODE", &sanitize_single(&q.prop_mode).to_uppercase(), None);
+    emit(&mut s, "SAT_NAME", &sanitize_single(&q.sat_name).to_uppercase(), None);
     emit(&mut s, "FREQ", &sanitize_single(&q.freq), None);
     emit(&mut s, "FREQ_RX", &sanitize_single(&q.freq_rx), None);
     emit(&mut s, "BAND", &sanitize_single(&q.band), None);
     emit(&mut s, "BAND_RX", &sanitize_single(&q.band_rx), None);
     emit(&mut s, "GRIDSQUARE", &sanitize_single(&q.grid).to_uppercase(), None);
+    emit(&mut s, "NAME", &sanitize_single(&q.op), None);
     emit(
         &mut s,
         "MY_GRIDSQUARE",
         &sanitize_single(&q.my_grid).to_uppercase(),
         None,
     );
+    emit(&mut s, "MY_NAME", &sanitize_single(&q.my_op), None);
     emit(&mut s, "COMMENT", &sanitize_single(&q.comment), None);
     emit(&mut s, "NOTES", &sanitize_multi(&q.note), None);
     emit(&mut s, "QTH", &sanitize_single(&q.qth), None);
@@ -301,58 +305,6 @@ pub fn export(qsos: &[Qso]) -> String {
     let mut s = header();
     for q in qsos {
         s.push_str(&qso_record(q));
-        s.push_str("<EOR>\n");
-    }
-    s
-}
-
-/// Render a single satellite QSO as an ADI record (no header, no EOR).
-pub fn sat_record(q: &SatQso) -> String {
-    let mut s = String::new();
-    emit(&mut s, "CALL", &sanitize_single(&q.call).to_uppercase(), None);
-    let date = q.date.replace('-', "");
-    if !date.is_empty() {
-        emit(&mut s, "QSO_DATE", &date, None);
-    }
-    emit(&mut s, "TIME_ON", &sanitize_single(&q.time), None);
-    let mode_upper = sanitize_single(&q.mode).trim().to_uppercase();
-    match submode_parent(&mode_upper) {
-        Some(parent) => {
-            emit(&mut s, "MODE", parent, None);
-            emit(&mut s, "SUBMODE", &mode_upper, None);
-        }
-        None => emit(&mut s, "MODE", &mode_upper, None),
-    }
-    emit(
-        &mut s,
-        "SAT_NAME",
-        &sanitize_single(&q.sat_name).to_uppercase(),
-        None,
-    );
-    emit(&mut s, "BAND", &sanitize_single(&q.uplink_band), None);
-    emit(&mut s, "BAND_RX", &sanitize_single(&q.downlink_band), None);
-    emit(
-        &mut s,
-        "MY_GRIDSQUARE",
-        &sanitize_single(&q.my_grid).to_uppercase(),
-        None,
-    );
-    emit(
-        &mut s,
-        "GRIDSQUARE",
-        &sanitize_single(&q.their_grid).to_uppercase(),
-        None,
-    );
-    emit(&mut s, "PROP_MODE", "SAT", None);
-    emit(&mut s, "NOTES", &sanitize_multi(&q.note), None);
-    s
-}
-
-/// Build a complete ADI document for the given satellite QSOs.
-pub fn export_sat(qsos: &[SatQso]) -> String {
-    let mut s = header();
-    for q in qsos {
-        s.push_str(&sat_record(q));
         s.push_str("<EOR>\n");
     }
     s

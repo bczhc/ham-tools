@@ -1,11 +1,22 @@
 export interface Config {
+  myOp: string;
   myQth: string;
   myRig: string;
   myAnt: string;
   myPwr: string;
+  myGrid: string;
   satName: string;
   uplinkBand: string;
   downlinkBand: string;
+}
+
+export interface StationProfile {
+  id: string;
+  myOp: string;
+  myQth: string;
+  myRig: string;
+  myAnt: string;
+  myPwr: string;
   myGrid: string;
 }
 
@@ -25,29 +36,16 @@ export interface Qso {
   myGrid: string;
   comment: string;
   note: string;
+  op: string;
   qth: string;
   rig: string;
   ant: string;
   pwr: string;
+  myOp: string;
   myQth: string;
   myRig: string;
   myAnt: string;
   myPwr: string;
-}
-
-export interface SatQso {
-  id?: number;
-  call: string;
-  date: string;
-  time: string;
-  mode: string;
+  propMode: string;
   satName: string;
-  uplinkBand: string;
-  downlinkBand: string;
-  myGrid: string;
-  theirGrid: string;
-  note: string;
 }
-
-export const QSO_TYPES = ["general", "satellite"] as const;
-export type QsoType = (typeof QSO_TYPES)[number];

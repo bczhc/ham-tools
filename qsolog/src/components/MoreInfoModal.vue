@@ -1,0 +1,62 @@
+<template>
+  <div class="modal-backdrop" @click.self="emit('close')">
+    <div class="modal">
+      <header class="modal-header">
+        <h3>More Info</h3>
+        <button tabindex="-1" class="icon-btn" @click="emit('close')">×</button>
+      </header>
+
+      <div class="more-grid">
+        <label class="field">
+          <span class="label">Propagation Mode</span>
+          <Autocomplete
+            :model-value="propMode"
+            :options="PROP_MODES"
+            :input-class="{ invalid: propModeInvalid }"
+            :uppercase="true"
+            @update:model-value="emit('update:propMode', $event)"
+          />
+        </label>
+        <label class="field">
+          <span class="label">Satellite Name</span>
+          <Autocomplete
+            :model-value="satName"
+            :options="SAT_NAMES"
+            :uppercase="true"
+            @update:model-value="emit('update:satName', $event)"
+          />
+        </label>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed } from "vue";
+import { PROP_MODES, SAT_NAMES, isValidPropMode } from "../modes";
+import Autocomplete from "./Autocomplete.vue";
+
+const props = defineProps<{ propMode: string; satName: string }>();
+const emit = defineEmits<{
+  close: [];
+  "update:propMode": [value: string];
+  "update:satName": [value: string];
+}>();
+
+const propModeInvalid = computed(
+  () => props.propMode.trim() !== "" && !isValidPropMode(props.propMode)
+);
+</script>
+
+<style scoped>
+.more-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+  margin: 10px 0;
+}
+
+.more-grid .field input {
+  width: 100%;
+}
+</style>

@@ -1,21 +1,22 @@
 use serde::{Deserialize, Serialize};
 
-/// All retained settings: the logging station's own info (general QSOs) plus
-/// satellite-specific retained fields.
+/// All retained settings: the logging station's own info plus satellite quick-log
+/// defaults.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Config {
+    pub my_op: String,
     pub my_qth: String,
     pub my_rig: String,
     pub my_ant: String,
     pub my_pwr: String,
+    pub my_grid: String,
     pub sat_name: String,
     pub uplink_band: String,
     pub downlink_band: String,
-    pub my_grid: String,
 }
 
-/// A single general QSO record.
+/// A single QSO record. This is the only record type (no separate satellite type).
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Qso {
@@ -34,29 +35,16 @@ pub struct Qso {
     pub my_grid: String,
     pub comment: String,
     pub note: String,
+    pub op: String,
     pub qth: String,
     pub rig: String,
     pub ant: String,
     pub pwr: String,
+    pub my_op: String,
     pub my_qth: String,
     pub my_rig: String,
     pub my_ant: String,
     pub my_pwr: String,
-}
-
-/// A single satellite QSO record.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct SatQso {
-    pub id: Option<i64>,
-    pub call: String,
-    pub date: String,
-    pub time: String,
-    pub mode: String,
+    pub prop_mode: String,
     pub sat_name: String,
-    pub uplink_band: String,
-    pub downlink_band: String,
-    pub my_grid: String,
-    pub their_grid: String,
-    pub note: String,
 }
