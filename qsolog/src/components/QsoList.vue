@@ -10,7 +10,9 @@
           <th class="rst">RSTr</th>
           <th>Freq</th>
           <th>Mode</th>
-          <th>Comment</th>
+          <th class="last-col-th" title="点击切换此列" @click="emit('configure-column', $event)">
+            {{ lastColumnLabel }} <span class="caret">▾</span>
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -27,7 +29,7 @@
           <td class="mono rst">{{ q.rstRcvd }}</td>
           <td class="mono">{{ freqDisplay(q) }}</td>
           <td>{{ q.mode }}</td>
-          <td class="comment">{{ q.comment }}</td>
+          <td class="last-col">{{ lastColumnValue(q) }}</td>
         </tr>
         <tr v-if="qsos.length === 0">
           <td colspan="8" class="empty">No records</td>
@@ -38,14 +40,24 @@
 </template>
 
 <script setup lang="ts">
-import type { Qso } from "../types";
+import { computed } from "vue";
+import { LAST_COLUMN_OPTIONS, type Qso, type QsoFieldKey } from "../types";
 import { formatDate, formatTime } from "../format";
 
-defineProps<{ qsos: Qso[] }>();
+const props = defineProps<{ qsos: Qso[]; lastColumn: QsoFieldKey }>();
 const emit = defineEmits<{
   select: [qso: Qso];
   contextmenu: [qso: Qso, event: MouseEvent];
+  "configure-column": [event: MouseEvent];
 }>();
+
+const lastColumnLabel = computed(() => {
+  return LAST_COLUMN_OPTIONS.find((o) => o.key === props.lastColumn)?.label ?? "";
+});
+
+function lastColumnValue(q: Qso): string {
+  return q[props.lastColumn];
+}
 
 function freqDisplay(q: Qso): string {
   if (q.freqRx) {

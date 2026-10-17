@@ -6,7 +6,7 @@
         <span class="title">QSO Log</span>
         <button tabindex="-1" class="export-btn" @click="doExport">导出 ADI</button>
       </header>
-      <QsoList :qsos="filteredQsos" @select="openEdit" @contextmenu="onListContext" />
+      <QsoList :qsos="filteredQsos" :last-column="lastColumn" @select="openEdit" @contextmenu="onListContext" @configure-column="onConfigureColumn" />
     </section>
 
     <!-- 下半部分：记录日志 -->
@@ -204,6 +204,14 @@
       </div>
     </div>
 
+    <!-- 末列切换菜单 -->
+    <div v-if="columnMenu" class="ctx-layer">
+      <div class="ctx-overlay" @click="columnMenu = null" @contextmenu.prevent="columnMenu = null"></div>
+      <div class="ctx-menu" :style="{ left: columnMenu.x + 'px', top: columnMenu.y + 'px' }">
+        <button v-for="opt in LAST_COLUMN_OPTIONS" :key="opt.key" tabindex="-1" @click="setLastColumn(opt.key)">{{ opt.label }}</button>
+      </div>
+    </div>
+
     <!-- 删除确认 -->
     <div v-if="deleteTarget" class="modal-backdrop" @click.self="deleteTarget = null">
       <div class="modal">
@@ -227,7 +235,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
-import type { Config, Qso, StationProfile } from "./types";
+import { LAST_COLUMN_OPTIONS, type Config, type Qso, type QsoFieldKey, type StationProfile } from "./types";
 import { ADIF_MODES, isValidMode, isValidPropMode } from "./modes";
 import { BAND_NAMES, freqToBand, isValidBand } from "./bands";
 import { formatDate, formatTime } from "./format";
@@ -302,6 +310,10 @@ const propModeInvalid = computed(
   () => form.propMode.trim() !== "" && !isValidPropMode(form.propMode)
 );
 
+const lastColumnLabel = computed(() => {
+  return LAST_COLUMN_OPTIONS.find((o) => o.key === lastColumn.value)?.label ?? "Comment";
+});
+
 const callInput = ref<HTMLInputElement | null>(null);
 const dateInput = ref<HTMLInputElement | null>(null);
 const timeInput = ref<HTMLInputElement | null>(null);
@@ -322,6 +334,8 @@ const quickLogOpen = ref(false);
 const moreInfoOpen = ref(false);
 const manageOpen = ref(false);
 const moreInfoRef = ref<InstanceType<typeof MoreInfoModal> | null>(null);
+const lastColumn = ref<QsoFieldKey>("comment");
+const columnMenu = ref<{ x: number; y: number } | null>(null);
 
 interface CtxItem {
   id: number;
@@ -809,6 +823,16 @@ async function toggleMoreInfo() {
   }
 }
 
+function setLastColumn(key: QsoFieldKey) {
+  lastColumn.value = key;
+  columnMenu.value = null;
+  localStorage.setItem("qsolog.lastColumn", key);
+}
+
+function onConfigureColumn(e: MouseEvent) {
+  columnMenu.value = { x: e.clientX, y: e.clientY };
+}
+
 function onQuickLogFill(payload: {
   date: string;
   time: string;
@@ -902,6 +926,13 @@ function onKeydown(e: KeyboardEvent) {
     }
     return;
   }
+  if (columnMenu.value) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      columnMenu.value = null;
+    }
+    return;
+  }
 
   const key = e.key.toLowerCase();
   if (e.ctrlKey && key === "m") {
@@ -983,6 +1014,8 @@ function onKeydown(e: KeyboardEvent) {
 onMounted(async () => {
   const info = await api.getConfig();
   Object.assign(config, info);
+  const savedCol = localStorage.getItem("qsolog.lastColumn");
+  if (savedCol) lastColumn.value = savedCol as QsoFieldKey;
   await refreshList();
   window.addEventListener("keydown", onKeydown);
   window.addEventListener("click", onWindowClick);
@@ -1059,6 +1092,12 @@ body {
   font-size: 15px;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .export-btn {
   padding: 6px 14px;
   border: 1px solid #d4dae3;
@@ -1105,6 +1144,20 @@ body {
   text-transform: none;
 }
 
+.qso-list th.last-col-th {
+  text-transform: none;
+  cursor: pointer;
+}
+
+.qso-list th.last-col-th:hover {
+  color: #1d4ed8;
+}
+
+.qso-list th.last-col-th .caret {
+  font-size: 10px;
+  color: #94a3b8;
+}
+
 .qso-list th.rst,
 .qso-list td.rst {
   max-width: 52px;
@@ -1124,7 +1177,8 @@ body {
   font-weight: 600;
 }
 
-.qso-list td.comment {
+.qso-list td.comment,
+.qso-list td.last-col {
   max-width: 280px;
   overflow: hidden;
   text-overflow: ellipsis;
