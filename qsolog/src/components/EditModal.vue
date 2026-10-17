@@ -68,6 +68,7 @@
               <option value=""></option>
               <option value="Yes">Yes</option>
               <option value="No">No</option>
+              <option value="Queued">Queued</option>
             </select>
           </label>
         </div>
