@@ -176,8 +176,10 @@
       ref="moreInfoRef"
       :prop-mode="form.propMode"
       :sat-name="form.satName"
+      :paper-qsl="form.paperQsl"
       @update:prop-mode="form.propMode = $event"
       @update:sat-name="form.satName = $event"
+      @update:paper-qsl="form.paperQsl = $event"
       @close="moreInfoOpen = false"
     />
 
@@ -284,6 +286,7 @@ const EMPTY: Qso = {
   myPwr: "",
   propMode: "",
   satName: "",
+  paperQsl: "",
 };
 
 const form = reactive<Qso>({ ...EMPTY });
@@ -677,6 +680,7 @@ function resetAfterSubmit() {
     pwr: "",
     propMode: "",
     satName: "",
+    paperQsl: "",
   });
   auto.value = true;
   clearSnapshot.value = null;
@@ -705,6 +709,7 @@ function clearForm() {
     pwr: form.pwr,
     propMode: form.propMode,
     satName: form.satName,
+    paperQsl: form.paperQsl,
   };
   Object.assign(form, {
     call: "",
@@ -727,6 +732,7 @@ function clearForm() {
     pwr: "",
     propMode: "",
     satName: "",
+    paperQsl: "",
   });
 }
 
@@ -767,7 +773,6 @@ async function saveEdit(q: Qso) {
   await api.updateQso(q);
   await refreshList();
   editing.value = null;
-  showToast("Saved");
 }
 
 async function refreshList() {
@@ -1236,7 +1241,8 @@ body {
 }
 
 .field input,
-.field textarea {
+.field textarea,
+.field select {
   font: inherit;
   padding: 6px 9px;
   border: 1px solid #d4dae3;

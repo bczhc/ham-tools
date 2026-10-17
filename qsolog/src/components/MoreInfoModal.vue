@@ -27,6 +27,14 @@
             @update:model-value="emit('update:satName', $event)"
           />
         </label>
+        <label class="field">
+          <span class="label">Paper QSL</span>
+          <select :value="paperQsl" @change="emit('update:paperQsl', ($event.target as HTMLSelectElement).value)">
+            <option value=""></option>
+            <option value="Yes">Yes</option>
+            <option value="No">No</option>
+          </select>
+        </label>
       </div>
     </div>
   </div>
@@ -37,11 +45,12 @@ import { computed, ref } from "vue";
 import { PROP_MODES, SAT_NAMES, isValidPropMode } from "../modes";
 import Autocomplete from "./Autocomplete.vue";
 
-const props = defineProps<{ propMode: string; satName: string }>();
+const props = defineProps<{ propMode: string; satName: string; paperQsl: string }>();
 const emit = defineEmits<{
   close: [];
   "update:propMode": [value: string];
   "update:satName": [value: string];
+  "update:paperQsl": [value: string];
 }>();
 
 const propModeRef = ref<InstanceType<typeof Autocomplete> | null>(null);
@@ -65,7 +74,8 @@ defineExpose({ focus });
   margin: 10px 0;
 }
 
-.more-grid .field input {
+.more-grid .field input,
+.more-grid .field select {
   width: 100%;
 }
 </style>

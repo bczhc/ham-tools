@@ -1,5 +1,5 @@
 <template>
-  <div class="modal-backdrop" @click.self="emit('close')">
+  <div class="modal-backdrop" @click.self="emit('save', { ...form })">
     <div class="modal edit-modal">
       <header class="modal-header">
         <h3>Edit QSO</h3>
@@ -62,16 +62,19 @@
         <div class="edit-grid">
           <label class="field"><span class="label">Prop Mode</span><input v-model="form.propMode" /></label>
           <label class="field"><span class="label">Sat Name</span><input v-model="form.satName" /></label>
+          <label class="field">
+            <span class="label">Paper QSL</span>
+            <select v-model="form.paperQsl">
+              <option value=""></option>
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+            </select>
+          </label>
         </div>
       </fieldset>
 
       <h4>ADIF</h4>
       <pre class="adi">{{ adi }}</pre>
-
-      <footer class="modal-footer">
-        <button tabindex="-1" class="primary" @click="emit('save', { ...form })">Save</button>
-        <button tabindex="-1" @click="emit('close')">Cancel</button>
-      </footer>
     </div>
   </div>
 </template>
@@ -140,7 +143,8 @@ onBeforeUnmount(() => {
   margin: 8px 0 0;
 }
 
-.edit-grid .field input {
+.edit-grid .field input,
+.edit-grid .field select {
   width: 100%;
 }
 

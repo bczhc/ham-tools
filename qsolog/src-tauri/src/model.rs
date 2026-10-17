@@ -47,4 +47,5 @@ pub struct Qso {
     pub my_pwr: String,
     pub prop_mode: String,
     pub sat_name: String,
+    pub paper_qsl: String,
 }
