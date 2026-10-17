@@ -6,8 +6,8 @@
           <th>Date</th>
           <th>Time</th>
           <th>Call</th>
-          <th>RSTs</th>
-          <th>RSTr</th>
+          <th class="rst">RSTs</th>
+          <th class="rst">RSTr</th>
           <th>Freq</th>
           <th>Mode</th>
           <th>Comment</th>
@@ -23,8 +23,8 @@
           <td class="mono">{{ formatDate(q.date) }}</td>
           <td class="mono">{{ formatTime(q.time) }}</td>
           <td class="call">{{ q.call }}</td>
-          <td class="mono">{{ q.rstSent }}</td>
-          <td class="mono">{{ q.rstRcvd }}</td>
+          <td class="mono rst">{{ q.rstSent }}</td>
+          <td class="mono rst">{{ q.rstRcvd }}</td>
           <td class="mono">{{ freqDisplay(q) }}</td>
           <td>{{ q.mode }}</td>
           <td class="comment">{{ q.comment }}</td>

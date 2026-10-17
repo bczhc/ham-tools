@@ -1101,6 +1101,17 @@ body {
   letter-spacing: 0.03em;
 }
 
+.qso-list th.rst {
+  text-transform: none;
+}
+
+.qso-list th.rst,
+.qso-list td.rst {
+  max-width: 52px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .qso-list tbody tr {
   cursor: pointer;
 }
