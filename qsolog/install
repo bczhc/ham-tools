@@ -1,0 +1,3 @@
+#!/bin/bash
+
+NO_STRIP=true npm run tauri build && cp src-tauri/target/release/bundle/appimage/qsolog_0.1.0_amd64.AppImage ~/bin/qsolog_0.1.0_amd64.AppImage && echo done
