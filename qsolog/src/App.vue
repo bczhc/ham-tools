@@ -6,7 +6,7 @@
         <span class="title">QSO Log</span>
         <button tabindex="-1" class="export-btn" @click="doExport">导出 ADI</button>
       </header>
-      <QsoList :qsos="qsos" @select="openEdit" @contextmenu="onListContext" />
+      <QsoList :qsos="filteredQsos" @select="openEdit" @contextmenu="onListContext" />
     </section>
 
     <!-- 下半部分：记录日志 -->
@@ -241,6 +241,12 @@ import QuickLogModal from "./components/QuickLogModal.vue";
 import ManageModal from "./components/ManageModal.vue";
 
 const qsos = ref<Qso[]>([]);
+
+const filteredQsos = computed(() => {
+  const q = form.call.trim().toUpperCase();
+  if (!q) return qsos.value;
+  return qsos.value.filter((x) => x.call.toUpperCase().includes(q));
+});
 
 const EMPTY: Qso = {
   call: "",

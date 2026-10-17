@@ -49,9 +49,12 @@ const emit = defineEmits<{
 
 function freqDisplay(q: Qso): string {
   if (q.freqRx) {
-    return `${q.freqRx} MHz (Rx) / ${q.freq} MHz (Tx)`;
+    return `${q.freq} MHz ↑ / ${q.freqRx} MHz ↓`;
   }
   if (q.freq) return `${q.freq} MHz`;
+  if (q.bandRx) {
+    return `${q.band} ↑ / ${q.bandRx} ↓`;
+  }
   if (q.band) return q.band;
   return "";
 }

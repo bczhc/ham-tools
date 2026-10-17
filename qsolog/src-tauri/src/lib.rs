@@ -109,6 +109,7 @@ pub fn run() {
         db: Mutex::new(conn),
     };
 
+    std::env::set_var("GDK_BACKEND", "wayland");
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(state)

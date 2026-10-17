@@ -18,7 +18,9 @@
         <label class="field"><span class="label">Band</span><input v-model="form.band" /></label>
         <label class="field"><span class="label">Band Rx</span><input v-model="form.bandRx" /></label>
         <label class="field"><span class="label">Grid</span><input v-model="form.grid" /></label>
+        <label class="field"><span class="label">OP</span><input v-model="form.op" /></label>
         <label class="field"><span class="label">My Grid</span><input v-model="form.myGrid" /></label>
+        <label class="field"><span class="label">My OP</span><input v-model="form.myOp" /></label>
         <label class="field"><span class="label">Comment</span><input v-model="form.comment" /></label>
         <label class="field"><span class="label">QTH</span><input v-model="form.qth" /></label>
         <label class="field"><span class="label">RIG</span><input v-model="form.rig" /></label>
@@ -28,6 +30,8 @@
         <label class="field"><span class="label">My RIG</span><input v-model="form.myRig" /></label>
         <label class="field"><span class="label">My ANT</span><input v-model="form.myAnt" /></label>
         <label class="field"><span class="label">My PWR</span><input type="number" step="any" :value="form.myPwr" @input="onMyPwrInput" /></label>
+        <label class="field"><span class="label">Prop Mode</span><input v-model="form.propMode" /></label>
+        <label class="field"><span class="label">Sat Name</span><input v-model="form.satName" /></label>
       </div>
       <label class="field note-field">
         <span class="label">Note</span>
