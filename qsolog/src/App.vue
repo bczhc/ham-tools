@@ -146,7 +146,7 @@
             <textarea v-model="form.note" rows="8"></textarea>
           </label>
           <button tabindex="-1" class="submit" @click="submit">Log QSO</button>
-          <button tabindex="-1" class="more-btn" @click="moreInfoOpen = true">More Info</button>
+          <button tabindex="-1" class="more-btn" @click="toggleMoreInfo">More Info</button>
         </div>
       </div>
     </section>
@@ -173,6 +173,7 @@
 
     <MoreInfoModal
       v-if="moreInfoOpen"
+      ref="moreInfoRef"
       :prop-mode="form.propMode"
       :sat-name="form.satName"
       @update:prop-mode="form.propMode = $event"
@@ -320,6 +321,7 @@ const quickLogMenuOpen = ref(false);
 const quickLogOpen = ref(false);
 const moreInfoOpen = ref(false);
 const manageOpen = ref(false);
+const moreInfoRef = ref<InstanceType<typeof MoreInfoModal> | null>(null);
 
 interface CtxItem {
   id: number;
@@ -799,6 +801,14 @@ function openQuickLog() {
   quickLogOpen.value = true;
 }
 
+async function toggleMoreInfo() {
+  moreInfoOpen.value = !moreInfoOpen.value;
+  if (moreInfoOpen.value) {
+    await nextTick();
+    moreInfoRef.value?.focus();
+  }
+}
+
 function onQuickLogFill(payload: {
   date: string;
   time: string;
@@ -894,6 +904,25 @@ function onKeydown(e: KeyboardEvent) {
   }
 
   const key = e.key.toLowerCase();
+  if (e.ctrlKey && key === "m") {
+    e.preventDefault();
+    toggleMoreInfo();
+    return;
+  }
+  if (moreInfoOpen.value) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      moreInfoOpen.value = false;
+    }
+    return;
+  }
+  if (quickLogOpen.value) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      quickLogOpen.value = false;
+    }
+    return;
+  }
   if (e.ctrlKey && key === "enter") {
     e.preventDefault();
     submit();

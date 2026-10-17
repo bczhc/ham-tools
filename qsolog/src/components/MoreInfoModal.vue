@@ -10,6 +10,7 @@
         <label class="field">
           <span class="label">Propagation Mode</span>
           <Autocomplete
+            ref="propModeRef"
             :model-value="propMode"
             :options="PROP_MODES"
             :input-class="{ invalid: propModeInvalid }"
@@ -32,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { PROP_MODES, SAT_NAMES, isValidPropMode } from "../modes";
 import Autocomplete from "./Autocomplete.vue";
 
@@ -43,9 +44,17 @@ const emit = defineEmits<{
   "update:satName": [value: string];
 }>();
 
+const propModeRef = ref<InstanceType<typeof Autocomplete> | null>(null);
+
 const propModeInvalid = computed(
   () => props.propMode.trim() !== "" && !isValidPropMode(props.propMode)
 );
+
+function focus() {
+  propModeRef.value?.focus();
+}
+
+defineExpose({ focus });
 </script>
 
 <style scoped>

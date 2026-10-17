@@ -150,4 +150,10 @@ function onKeydown(e: KeyboardEvent) {
     }
   }
 }
+
+function focus() {
+  inputEl.value?.focus();
+}
+
+defineExpose({ focus });
 </script>
