@@ -21,6 +21,10 @@ export function deleteProfile(id: string): Promise<void> {
   return invoke<void>("delete_profile", { id });
 }
 
+export function openUrl(url: string): Promise<void> {
+  return invoke<void>("open_url", { url });
+}
+
 export function listQsos(): Promise<Qso[]> {
   return invoke<Qso[]>("list_qsos");
 }

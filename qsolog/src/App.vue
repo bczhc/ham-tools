@@ -202,6 +202,7 @@
     <div v-if="ctxMenu" class="ctx-layer">
       <div class="ctx-overlay" @click="closeCtxMenu" @contextmenu.prevent="closeCtxMenu"></div>
       <div class="ctx-menu" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }">
+        <button tabindex="-1" @click="openQrz()">QRZ.com</button>
         <button tabindex="-1" class="danger" @click="requestDelete()">Delete</button>
       </div>
     </div>
@@ -795,6 +796,12 @@ function requestDelete() {
   const item = ctxMenu.value?.item;
   closeCtxMenu();
   if (item) deleteTarget.value = item;
+}
+
+function openQrz() {
+  const call = ctxMenu.value?.item.call;
+  closeCtxMenu();
+  if (call) api.openUrl(`https://www.qrz.com/db/${call}`);
 }
 
 async function confirmDelete() {

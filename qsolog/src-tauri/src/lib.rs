@@ -33,6 +33,11 @@ fn delete_profile(id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    open::that(&url).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn get_config() -> Config {
     config::load_config()
 }
@@ -119,6 +124,7 @@ pub fn run() {
             delete_profile,
             get_config,
             save_config,
+            open_url,
             list_qsos,
             insert_qso,
             check_duplicate,
