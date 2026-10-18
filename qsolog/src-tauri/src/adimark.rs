@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 
 pub const ANNOTATION_KEY: &str = "paper_qsl";
@@ -91,7 +91,16 @@ fn manifest_path(adi_path: &Path) -> PathBuf {
         .join(".adimark.manifest")
 }
 
-fn load_manifest(path: &Path) -> Result<Vec<HashMap<String, String>>, String> {
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(rename_all = "camelCase")]
+struct ManifestLine {
+    #[serde(default)]
+    adi: HashMap<String, String>,
+    #[serde(default)]
+    mark: HashMap<String, String>,
+}
+
+fn load_manifest(path: &Path) -> Result<Vec<ManifestLine>, String> {
     if !path.exists() {
         return Ok(Vec::new());
     }
@@ -102,14 +111,13 @@ fn load_manifest(path: &Path) -> Result<Vec<HashMap<String, String>>, String> {
         if line.is_empty() {
             continue;
         }
-        let fields: HashMap<String, String> =
-            serde_json::from_str(line).map_err(|e| e.to_string())?;
-        lines.push(fields);
+        let m: ManifestLine = serde_json::from_str(line).map_err(|e| e.to_string())?;
+        lines.push(m);
     }
     Ok(lines)
 }
 
-fn save_manifest(path: &Path, lines: &[HashMap<String, String>]) -> Result<(), String> {
+fn save_manifest(path: &Path, lines: &[ManifestLine]) -> Result<(), String> {
     let mut content = String::new();
     for line in lines {
         content.push_str(&serde_json::to_string(line).map_err(|e| e.to_string())?);
@@ -119,25 +127,12 @@ fn save_manifest(path: &Path, lines: &[HashMap<String, String>]) -> Result<(), S
 }
 
 /// A manifest line matches an ADI entry only when every ADIF field (key and
-/// value) is identical; annotation keys are ignored.
-fn matches(adi: &HashMap<String, String>, manifest: &HashMap<String, String>) -> bool {
-    for (k, v) in adi {
-        if k == ANNOTATION_KEY {
-            continue;
-        }
-        if manifest.get(k) != Some(v) {
-            return false;
-        }
+/// value) is identical.
+fn matches(adi: &HashMap<String, String>, line: &ManifestLine) -> bool {
+    if adi.len() != line.adi.len() {
+        return false;
     }
-    for (k, v) in manifest {
-        if k == ANNOTATION_KEY {
-            continue;
-        }
-        if adi.get(k) != Some(v) {
-            return false;
-        }
-    }
-    true
+    adi.iter().all(|(k, v)| line.adi.get(k) == Some(v))
 }
 
 // ---------------------------------------------------------------------------
@@ -205,15 +200,18 @@ pub fn adimark_set_paper_qsl(
     let mut found = false;
     for m in &mut lines {
         if matches(fields, m) {
-            m.insert(ANNOTATION_KEY.to_string(), value.clone());
+            m.mark.insert(ANNOTATION_KEY.to_string(), value.clone());
             found = true;
             break;
         }
     }
     if !found {
-        let mut new_line = fields.clone();
-        new_line.insert(ANNOTATION_KEY.to_string(), value);
-        lines.push(new_line);
+        let mut mark = HashMap::new();
+        mark.insert(ANNOTATION_KEY.to_string(), value);
+        lines.push(ManifestLine {
+            adi: fields.clone(),
+            mark,
+        });
     }
     save_manifest(&state.manifest_path, &lines)
 }
@@ -247,7 +245,7 @@ pub fn run(file_arg: Option<String>) {
         let mut paper_qsl = String::new();
         for m in &manifest_lines {
             if matches(&fields, m) {
-                paper_qsl = m.get(ANNOTATION_KEY).cloned().unwrap_or_default();
+                paper_qsl = m.mark.get(ANNOTATION_KEY).cloned().unwrap_or_default();
                 break;
             }
         }
@@ -293,16 +291,26 @@ mod tests {
         adi.insert("CALL".to_string(), "W1AW".to_string());
         adi.insert("MODE".to_string(), "FT8".to_string());
 
-        let mut manifest = adi.clone();
-        manifest.insert(ANNOTATION_KEY.to_string(), "Yes".to_string());
-        assert!(matches(&adi, &manifest));
+        let mut mark = HashMap::new();
+        mark.insert(ANNOTATION_KEY.to_string(), "Yes".to_string());
+        let line = ManifestLine {
+            adi: adi.clone(),
+            mark,
+        };
+        assert!(matches(&adi, &line));
 
-        let mut manifest2 = manifest.clone();
-        manifest2.insert("CALL".to_string(), "K1ZZ".to_string());
-        assert!(!matches(&adi, &manifest2));
+        let mut adi2 = adi.clone();
+        adi2.insert("CALL".to_string(), "K1ZZ".to_string());
+        let line2 = ManifestLine {
+            adi: adi2,
+            mark: HashMap::new(),
+        };
+        assert!(!matches(&adi, &line2));
 
-        let mut manifest3 = HashMap::new();
-        manifest3.insert("CALL".to_string(), "W1AW".to_string());
-        assert!(!matches(&adi, &manifest3)); // missing MODE field
+        let line3 = ManifestLine {
+            adi: HashMap::from([("CALL".to_string(), "W1AW".to_string())]),
+            mark: HashMap::new(),
+        };
+        assert!(!matches(&adi, &line3)); // missing MODE field
     }
 }
