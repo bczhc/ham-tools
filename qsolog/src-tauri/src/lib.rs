@@ -1,9 +1,11 @@
 mod adi;
+mod adimark;
 mod config;
 mod db;
 mod model;
 mod profiles;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use rusqlite::Connection;
@@ -16,6 +18,17 @@ struct AppState {
 }
 
 const QSO_TYPE: &str = "general";
+
+static ADIMARK_MODE: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn get_mode() -> &'static str {
+    if ADIMARK_MODE.load(Ordering::Relaxed) {
+        "adimark"
+    } else {
+        "qsolog"
+    }
+}
 
 #[tauri::command]
 fn list_profiles() -> Result<Vec<profiles::StationProfile>, String> {
@@ -105,6 +118,41 @@ async fn export_adi(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    std::env::set_var("GDK_BACKEND", "wayland");
+
+    let args: Vec<String> = std::env::args().skip(1).collect();
+
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print_usage();
+        return;
+    }
+
+    if let Some(pos) = args.iter().position(|a| a == "--adimark") {
+        ADIMARK_MODE.store(true, Ordering::Relaxed);
+        let file_arg = args.get(pos + 1).filter(|a| !a.starts_with("--")).cloned();
+        adimark::run(file_arg);
+        return;
+    }
+
+    if !args.is_empty() {
+        eprintln!("Unknown arguments: {}", args.join(" "));
+        print_usage();
+        std::process::exit(1);
+    }
+
+    run_qsolog();
+}
+
+fn print_usage() {
+    println!("qsolog — ham radio QSO logger / ADIF marker");
+    println!();
+    println!("Usage:");
+    println!("  qsolog                    Run the QSO logger (GUI)");
+    println!("  qsolog --adimark [FILE]   Run the ADIF marker (auto-detect .adi in pwd, or use FILE)");
+    println!("  qsolog --help             Show this help");
+}
+
+fn run_qsolog() {
     let db_path = config::db_path();
     if let Some(parent) = db_path.parent() {
         let _ = std::fs::create_dir_all(parent);
@@ -114,11 +162,11 @@ pub fn run() {
         db: Mutex::new(conn),
     };
 
-    std::env::set_var("GDK_BACKEND", "wayland");
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .invoke_handler(tauri::generate_handler![
+            get_mode,
             list_profiles,
             save_profile,
             delete_profile,
