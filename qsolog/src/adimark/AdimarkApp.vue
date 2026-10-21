@@ -35,8 +35,11 @@
             <th>Time</th>
             <th>Call</th>
             <th>N</th>
+            <th>RSTs</th>
+            <th>RSTr</th>
             <th>Freq</th>
             <th>Mode</th>
+            <th>My PWR</th>
             <th>Comment</th>
             <th>Paper QSL</th>
           </tr>
@@ -52,8 +55,11 @@
             <td class="mono">{{ fmtTime(x.entry.fields["TIME_ON"]) }}</td>
             <td class="call">{{ x.entry.fields["CALL"] }}</td>
             <td class="mono">{{ callCounts.get((x.entry.fields["CALL"] ?? "").toUpperCase()) ?? 1 }}</td>
+            <td class="mono">{{ x.entry.fields["RST_SENT"] }}</td>
+            <td class="mono">{{ x.entry.fields["RST_RCVD"] }}</td>
             <td class="mono">{{ freqDisplay(x.entry) }}</td>
             <td>{{ x.entry.fields["MODE"] }}</td>
+            <td class="mono">{{ x.entry.fields["TX_PWR"] }}</td>
             <td class="comment">{{ x.entry.fields["COMMENT"] }}</td>
             <td>
               <select :value="x.entry.paperQsl" @change="onPaperQsl(x.index, $event)">
@@ -65,10 +71,10 @@
             </td>
           </tr>
           <tr v-if="entries.length === 0">
-            <td colspan="8" class="empty">No entries</td>
+            <td colspan="11" class="empty">No entries</td>
           </tr>
           <tr v-else-if="filtered.length === 0">
-            <td colspan="8" class="empty">No matching callsign</td>
+            <td colspan="11" class="empty">No matching callsign</td>
           </tr>
         </tbody>
       </table>
