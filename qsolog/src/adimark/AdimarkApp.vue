@@ -5,6 +5,24 @@
       <label class="filter">
         <span class="filter-label">Call</span>
         <input ref="filterInput" v-model="filter" />
+        <button v-if="filter" tabindex="-1" class="clear-btn" @click="filter = ''">×</button>
+      </label>
+      <label class="filter">
+        <span class="filter-label">Mode</span>
+        <select v-model="modeFilter">
+          <option value="__all__">全部</option>
+          <option v-for="m in distinctModes" :key="m" :value="m">{{ m }}</option>
+        </select>
+      </label>
+      <label class="filter">
+        <span class="filter-label">Paper QSL</span>
+        <select v-model="paperFilter">
+          <option value="__all__">全部</option>
+          <option value="">空</option>
+          <option value="Yes">Yes</option>
+          <option value="No">No</option>
+          <option value="Queued">Queued</option>
+        </select>
       </label>
       <span class="count">{{ filtered.length }} / {{ entries.length }}</span>
     </header>
@@ -16,6 +34,7 @@
             <th>Date</th>
             <th>Time</th>
             <th>Call</th>
+            <th>N</th>
             <th>Freq</th>
             <th>Mode</th>
             <th>Comment</th>
@@ -32,6 +51,7 @@
             <td class="mono">{{ fmtDate(x.entry.fields["QSO_DATE"]) }}</td>
             <td class="mono">{{ fmtTime(x.entry.fields["TIME_ON"]) }}</td>
             <td class="call">{{ x.entry.fields["CALL"] }}</td>
+            <td class="mono">{{ callCounts.get((x.entry.fields["CALL"] ?? "").toUpperCase()) ?? 1 }}</td>
             <td class="mono">{{ freqDisplay(x.entry) }}</td>
             <td>{{ x.entry.fields["MODE"] }}</td>
             <td class="comment">{{ x.entry.fields["COMMENT"] }}</td>
@@ -45,10 +65,10 @@
             </td>
           </tr>
           <tr v-if="entries.length === 0">
-            <td colspan="7" class="empty">No entries</td>
+            <td colspan="8" class="empty">No entries</td>
           </tr>
           <tr v-else-if="filtered.length === 0">
-            <td colspan="7" class="empty">No matching callsign</td>
+            <td colspan="8" class="empty">No matching callsign</td>
           </tr>
         </tbody>
       </table>
@@ -72,6 +92,7 @@
     <div v-if="ctx" class="ctx-layer">
       <div class="ctx-overlay" @click="ctx = null" @contextmenu.prevent="ctx = null"></div>
       <div class="ctx-menu" :style="{ left: ctx.x + 'px', top: ctx.y + 'px' }">
+        <button tabindex="-1" @click="filterByCall()">按呼号筛选</button>
         <button tabindex="-1" @click="openQrz()">QRZ.com</button>
       </div>
     </div>
@@ -88,12 +109,41 @@ const filter = ref("");
 const filterInput = ref<HTMLInputElement | null>(null);
 const ctx = ref<{ call: string; x: number; y: number } | null>(null);
 const detail = ref<Entry | null>(null);
+const modeFilter = ref("__all__");
+const paperFilter = ref("__all__");
+
+const distinctModes = computed(() => {
+  const set = new Set<string>();
+  for (const e of entries.value) {
+    const m = e.fields["MODE"];
+    if (m) set.add(m);
+  }
+  return Array.from(set).sort();
+});
+
+const callCounts = computed(() => {
+  const map = new Map<string, number>();
+  for (const e of entries.value) {
+    const c = (e.fields["CALL"] ?? "").toUpperCase();
+    if (c) map.set(c, (map.get(c) ?? 0) + 1);
+  }
+  return map;
+});
 
 const filtered = computed<{ entry: Entry; index: number }[]>(() => {
   const q = filter.value.trim().toUpperCase();
-  const all = entries.value.map((entry, index) => ({ entry, index }));
-  if (!q) return all;
-  return all.filter((x) => (x.entry.fields["CALL"] ?? "").toUpperCase().includes(q));
+  return entries.value
+    .map((entry, index) => ({ entry, index }))
+    .filter((x) => {
+      if (q && !(x.entry.fields["CALL"] ?? "").toUpperCase().includes(q)) return false;
+      if (modeFilter.value !== "__all__" && (x.entry.fields["MODE"] ?? "") !== modeFilter.value) {
+        return false;
+      }
+      if (paperFilter.value !== "__all__" && x.entry.paperQsl !== paperFilter.value) {
+        return false;
+      }
+      return true;
+    });
 });
 
 const detailFields = computed<[string, string][]>(() => {
@@ -140,6 +190,16 @@ function openQrz() {
   const call = ctx.value?.call;
   ctx.value = null;
   if (call) api.openUrl(`https://www.qrz.com/db/${call}`);
+}
+
+function filterByCall() {
+  const call = ctx.value?.call;
+  ctx.value = null;
+  if (call) {
+    filter.value = call;
+    modeFilter.value = "__all__";
+    paperFilter.value = "__all__";
+  }
 }
 
 async function onPaperQsl(i: number, ev: Event) {
@@ -240,10 +300,32 @@ body {
   width: 130px;
 }
 
+.clear-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #94a3b8;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.clear-btn:hover {
+  color: #dc2626;
+}
+
 .filter input:focus {
   outline: 2px solid #3b82f6;
   outline-offset: -1px;
   border-color: #3b82f6;
+}
+
+.filter select {
+  font: inherit;
+  padding: 5px 8px;
+  border: 1px solid #d4dae3;
+  border-radius: 6px;
+  background: #fff;
 }
 
 .qso-list {
