@@ -5,6 +5,7 @@ mod db;
 mod model;
 mod profiles;
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
@@ -134,6 +135,12 @@ pub fn run() {
         return;
     }
 
+    if let Some(pos) = args.iter().position(|a| a == "--export-adi") {
+        let output = args.get(pos + 1).filter(|a| !a.starts_with("--")).cloned();
+        export_adi_cli(output);
+        return;
+    }
+
     if !args.is_empty() {
         eprintln!("Unknown arguments: {}", args.join(" "));
         print_usage();
@@ -147,9 +154,37 @@ fn print_usage() {
     println!("qsolog — ham radio QSO logger / ADIF marker");
     println!();
     println!("Usage:");
-    println!("  qsolog                    Run the QSO logger (GUI)");
-    println!("  qsolog --adimark [FILE]   Run the ADIF marker (auto-detect .adi in pwd, or use FILE)");
-    println!("  qsolog --help             Show this help");
+    println!("  qsolog                       Run the QSO logger (GUI)");
+    println!("  qsolog --adimark [FILE]      Run the ADIF marker (auto-detect .adi in pwd, or use FILE)");
+    println!("  qsolog --export-adi [FILE]   Export all QSOs to ADI (default: qsolog_export.adi in pwd)");
+    println!("  qsolog --help                Show this help");
+}
+
+fn export_adi_cli(output: Option<String>) {
+    let db_path = config::db_path();
+    let conn = Connection::open(&db_path).unwrap_or_else(|e| {
+        eprintln!("Failed to open QSO database: {}", e);
+        std::process::exit(1);
+    });
+    let db = Mutex::new(conn);
+    let qsos = db::list(&db, QSO_TYPE).unwrap_or_else(|e| {
+        eprintln!("Failed to read QSOs: {}", e);
+        std::process::exit(1);
+    });
+    let content = adi::export(&qsos);
+
+    let path = match output {
+        Some(p) => PathBuf::from(p),
+        None => std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join("qsolog_export.adi"),
+    };
+
+    if let Err(e) = std::fs::write(&path, content) {
+        eprintln!("Failed to write ADI: {}", e);
+        std::process::exit(1);
+    }
+    println!("Exported {} QSOs to {}", qsos.len(), path.display());
 }
 
 fn run_qsolog() {
