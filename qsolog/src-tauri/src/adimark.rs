@@ -252,6 +252,18 @@ pub fn run(file_arg: Option<String>) {
         entries.push(Entry { fields, paper_qsl });
     }
 
+    // Newest first: sort by QSO_DATE then TIME_ON, descending (both are
+    // fixed-width strings, so lexicographic order is chronological order).
+    entries.sort_by(|a, b| {
+        let a_date = a.fields.get("QSO_DATE").map(String::as_str).unwrap_or("");
+        let b_date = b.fields.get("QSO_DATE").map(String::as_str).unwrap_or("");
+        b_date.cmp(a_date).then_with(|| {
+            let a_time = a.fields.get("TIME_ON").map(String::as_str).unwrap_or("");
+            let b_time = b.fields.get("TIME_ON").map(String::as_str).unwrap_or("");
+            b_time.cmp(a_time)
+        })
+    });
+
     let state = AdimarkState {
         entries: Mutex::new(entries),
         manifest_path,
