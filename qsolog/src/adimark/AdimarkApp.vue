@@ -345,14 +345,17 @@ body {
 .qso-list table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
 }
 
 .qso-list th,
 .qso-list td {
   text-align: left;
-  padding: 6px 14px;
+  padding: 6px 10px;
   border-bottom: 1px solid #f1f4f8;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .qso-list th {
@@ -393,6 +396,7 @@ body {
   border: 1px solid #d4dae3;
   border-radius: 5px;
   background: #fff;
+  width: 100%;
 }
 
 .ctx-layer {
