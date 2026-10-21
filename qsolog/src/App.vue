@@ -176,10 +176,8 @@
       ref="moreInfoRef"
       :prop-mode="form.propMode"
       :sat-name="form.satName"
-      :paper-qsl="form.paperQsl"
       @update:prop-mode="form.propMode = $event"
       @update:sat-name="form.satName = $event"
-      @update:paper-qsl="form.paperQsl = $event"
       @close="moreInfoOpen = false"
     />
 
@@ -287,7 +285,6 @@ const EMPTY: Qso = {
   myPwr: "",
   propMode: "",
   satName: "",
-  paperQsl: "",
 };
 
 const form = reactive<Qso>({ ...EMPTY });
@@ -681,7 +678,6 @@ function resetAfterSubmit() {
     pwr: "",
     propMode: "",
     satName: "",
-    paperQsl: "",
   });
   auto.value = true;
   clearSnapshot.value = null;
@@ -710,7 +706,6 @@ function clearForm() {
     pwr: form.pwr,
     propMode: form.propMode,
     satName: form.satName,
-    paperQsl: form.paperQsl,
   };
   Object.assign(form, {
     call: "",
@@ -733,7 +728,6 @@ function clearForm() {
     pwr: "",
     propMode: "",
     satName: "",
-    paperQsl: "",
   });
 }
 

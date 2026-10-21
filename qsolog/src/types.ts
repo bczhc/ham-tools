@@ -48,7 +48,6 @@ export interface Qso {
   myPwr: string;
   propMode: string;
   satName: string;
-  paperQsl: string;
 }
 
 export type QsoFieldKey = Exclude<keyof Qso, "id">;
@@ -75,5 +74,4 @@ export const LAST_COLUMN_OPTIONS: ColumnOption[] = [
   { key: "myGrid", label: "My Grid" },
   { key: "satName", label: "Sat Name" },
   { key: "propMode", label: "Prop Mode" },
-  { key: "paperQsl", label: "Paper QSL" },
 ];

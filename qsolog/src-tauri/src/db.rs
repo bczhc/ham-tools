@@ -8,7 +8,7 @@ pub type Db = Mutex<Connection>;
 
 const COLUMNS: &str = "call, date, time, rst_sent, rst_rcvd, mode, freq, freq_rx, grid, \
      comment, note, qth, rig, ant, pwr, my_qth, my_rig, my_ant, my_pwr, my_grid, band, band_rx, \
-     op, my_op, prop_mode, sat_name, paper_qsl";
+     op, my_op, prop_mode, sat_name";
 
 fn validate_type(t: &str) -> Result<(), String> {
     if t.is_empty() || !t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
@@ -64,8 +64,7 @@ fn ensure_table(conn: &Connection, t: &str) -> Result<(), String> {
             op TEXT NOT NULL DEFAULT '',
             my_op TEXT NOT NULL DEFAULT '',
             prop_mode TEXT NOT NULL DEFAULT '',
-            sat_name TEXT NOT NULL DEFAULT '',
-            paper_qsl TEXT NOT NULL DEFAULT ''
+            sat_name TEXT NOT NULL DEFAULT ''
         )",
         table_name(t)
     );
@@ -73,7 +72,7 @@ fn ensure_table(conn: &Connection, t: &str) -> Result<(), String> {
 
     // Migrate older tables that lack newly added columns.
     let cols = table_columns(conn, t)?;
-    for col in ["my_grid", "band", "band_rx", "op", "my_op", "prop_mode", "sat_name", "paper_qsl"] {
+    for col in ["my_grid", "band", "band_rx", "op", "my_op", "prop_mode", "sat_name"] {
         if !cols.iter().any(|c| c == col) {
             conn.execute(
                 &format!(
@@ -118,7 +117,6 @@ fn row_to_qso(row: &rusqlite::Row<'_>) -> rusqlite::Result<Qso> {
         my_op: row.get(24)?,
         prop_mode: row.get(25)?,
         sat_name: row.get(26)?,
-        paper_qsl: row.get(27)?,
     })
 }
 
@@ -127,7 +125,7 @@ pub fn insert(db: &Db, t: &str, q: &Qso) -> Result<i64, String> {
     let conn = db.lock().map_err(|e| e.to_string())?;
     ensure_table(&conn, t)?;
     let sql = format!(
-        "INSERT INTO {} ({}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27)",
+        "INSERT INTO {} ({}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26)",
         table_name(t),
         COLUMNS
     );
@@ -159,8 +157,7 @@ pub fn insert(db: &Db, t: &str, q: &Qso) -> Result<i64, String> {
             q.op,
             q.my_op,
             q.prop_mode,
-            q.sat_name,
-            q.paper_qsl
+            q.sat_name
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -194,7 +191,7 @@ pub fn update(db: &Db, t: &str, q: &Qso) -> Result<(), String> {
         "UPDATE {} SET call=?1, date=?2, time=?3, rst_sent=?4, rst_rcvd=?5, mode=?6, \
          freq=?7, freq_rx=?8, grid=?9, comment=?10, note=?11, qth=?12, rig=?13, ant=?14, \
          pwr=?15, my_qth=?16, my_rig=?17, my_ant=?18, my_pwr=?19, my_grid=?20, \
-         band=?21, band_rx=?22, op=?23, my_op=?24, prop_mode=?25, sat_name=?26, paper_qsl=?27 WHERE id=?28",
+         band=?21, band_rx=?22, op=?23, my_op=?24, prop_mode=?25, sat_name=?26 WHERE id=?27",
         table_name(t)
     );
     conn.execute(
@@ -226,7 +223,6 @@ pub fn update(db: &Db, t: &str, q: &Qso) -> Result<(), String> {
             q.my_op,
             q.prop_mode,
             q.sat_name,
-            q.paper_qsl,
             id
         ],
     )

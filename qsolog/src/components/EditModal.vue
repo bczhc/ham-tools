@@ -62,15 +62,6 @@
         <div class="edit-grid">
           <label class="field"><span class="label">Prop Mode</span><input v-model="form.propMode" /></label>
           <label class="field"><span class="label">Sat Name</span><input v-model="form.satName" /></label>
-          <label class="field">
-            <span class="label">Paper QSL</span>
-            <select v-model="form.paperQsl">
-              <option value=""></option>
-              <option value="Yes">Yes</option>
-              <option value="No">No</option>
-              <option value="Queued">Queued</option>
-            </select>
-          </label>
         </div>
       </fieldset>
 
