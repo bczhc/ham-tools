@@ -266,7 +266,7 @@ function fill() {
 }
 
 .parse-error {
-  color: #dc2626;
+  color: var(--danger);
   font-size: 12px;
   margin-top: 4px;
   white-space: pre-wrap;
@@ -280,8 +280,8 @@ function fill() {
 }
 
 .parsed-item {
-  border: 1px solid #d4dae3;
-  background: #fff;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
   border-radius: 6px;
   padding: 4px 10px;
   cursor: pointer;
@@ -289,7 +289,7 @@ function fill() {
 }
 
 .parsed-item:hover {
-  background: #f0f6ff;
-  border-color: #2563eb;
+  background: var(--hover);
+  border-color: var(--primary);
 }
 </style>

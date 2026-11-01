@@ -115,16 +115,16 @@ onBeforeUnmount(() => {
 }
 
 .edit-group {
-  border: 1px solid #e3e8ef;
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 6px 12px 12px;
   margin: 0 0 12px;
-  background: #fbfcfe;
+  background: var(--panel-2);
 }
 
 .edit-group legend {
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-muted);
   padding: 0 6px;
 }
 

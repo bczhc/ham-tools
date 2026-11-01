@@ -1,5 +1,6 @@
 import { createApp } from "vue";
 import { invoke } from "@tauri-apps/api/core";
+import "./theme.css";
 import App from "./App.vue";
 import AdimarkApp from "./adimark/AdimarkApp.vue";
 

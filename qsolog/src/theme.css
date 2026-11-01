@@ -1,0 +1,83 @@
+/* Design tokens. The WebView (WebKitGTK) maps `prefers-color-scheme` to the
+   active GTK theme, so the dark variant below follows the system theme. */
+:root {
+  color-scheme: light dark;
+
+  --bg: #e9edf3;
+  --panel: #ffffff;
+  --panel-2: #fbfcfe;
+  --header-bg: #f8fafc;
+  --hover: #f0f6ff;
+  --hover-2: #f4f7fb;
+  --disabled-bg: #f1f4f8;
+  --primary-bg: #eef4ff;
+
+  --border: #e3e8ef;
+  --border-strong: #d4dae3;
+  --border-subtle: #f1f4f8;
+
+  --text: #1f2937;
+  --text-strong: #0f172a;
+  --text-mid: #475569;
+  --text-muted: #64748b;
+  --text-faint: #94a3b8;
+
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --focus: #3b82f6;
+  --on-primary: #ffffff;
+
+  --danger: #dc2626;
+  --danger-bg: #fef2f2;
+
+  --code-bg: #0f172a;
+  --code-text: #cfe1ff;
+
+  --toast-bg: #111827;
+
+  --backdrop: rgba(15, 23, 42, 0.45);
+  --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.06);
+  --shadow: 0 6px 24px rgba(16, 24, 40, 0.14);
+  --shadow-lg: 0 20px 60px rgba(16, 24, 40, 0.3);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-2: #172033;
+    --header-bg: #1e293b;
+    --hover: #26354c;
+    --hover-2: #253149;
+    --disabled-bg: #1a2434;
+    --primary-bg: #1e2f4d;
+
+    --border: #2e3b4e;
+    --border-strong: #40506a;
+    --border-subtle: #28344a;
+
+    --text: #e2e8f0;
+    --text-strong: #f8fafc;
+    --text-mid: #cbd5e1;
+    --text-muted: #94a3b8;
+    --text-faint: #64748b;
+
+    --primary: #3b82f6;
+    --primary-hover: #60a5fa;
+    --focus: #3b82f6;
+    --on-primary: #ffffff;
+
+    --danger: #f87171;
+    --danger-bg: #43222a;
+
+    --code-bg: #0b1220;
+    --code-text: #cfe1ff;
+
+    --toast-bg: #334155;
+
+    --backdrop: rgba(0, 0, 0, 0.6);
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+    --shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+    --shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.6);
+  }
+}

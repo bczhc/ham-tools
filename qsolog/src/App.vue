@@ -1053,10 +1053,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style>
-:root {
-  color-scheme: light;
-}
-
 * {
   box-sizing: border-box;
 }
@@ -1071,8 +1067,8 @@ body,
 body {
   font-family: system-ui, -apple-system, "Segoe UI", "Helvetica Neue", sans-serif;
   font-size: 14px;
-  color: #1f2937;
-  background: #e9edf3;
+  color: var(--text);
+  background: var(--bg);
 }
 
 .app {
@@ -1088,10 +1084,10 @@ body {
 }
 
 .panel {
-  background: #fff;
-  border: 1px solid #e3e8ef;
+  background: var(--panel);
+  border: 1px solid var(--border);
   border-radius: 10px;
-  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
 
@@ -1108,7 +1104,7 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  border-bottom: 1px solid #edf0f4;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .list-header .title {
@@ -1124,15 +1120,15 @@ body {
 
 .export-btn {
   padding: 6px 14px;
-  border: 1px solid #d4dae3;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: #fff;
+  background: var(--panel);
   cursor: pointer;
   font-size: 13px;
 }
 
 .export-btn:hover {
-  background: #f4f7fb;
+  background: var(--hover-2);
 }
 
 .qso-list {
@@ -1149,17 +1145,17 @@ body {
 .qso-list td {
   text-align: left;
   padding: 6px 14px;
-  border-bottom: 1px solid #f1f4f8;
+  border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
 }
 
 .qso-list th {
   position: sticky;
   top: 0;
-  background: #f8fafc;
+  background: var(--header-bg);
   font-weight: 600;
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
@@ -1174,12 +1170,12 @@ body {
 }
 
 .qso-list th.last-col-th:hover {
-  color: #1d4ed8;
+  color: var(--primary-hover);
 }
 
 .qso-list th.last-col-th .caret {
   font-size: 10px;
-  color: #94a3b8;
+  color: var(--text-faint);
 }
 
 .qso-list th.rst,
@@ -1194,7 +1190,7 @@ body {
 }
 
 .qso-list tbody tr:hover {
-  background: #f0f6ff;
+  background: var(--hover);
 }
 
 .qso-list td.call {
@@ -1206,12 +1202,12 @@ body {
   max-width: 280px;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .qso-list td.empty {
   text-align: center;
-  color: #94a3b8;
+  color: var(--text-faint);
   padding: 24px;
 }
 
@@ -1255,7 +1251,7 @@ body {
 
 .field .label {
   font-size: 11px;
-  color: #64748b;
+  color: var(--text-muted);
   letter-spacing: 0.03em;
 }
 
@@ -1264,22 +1260,22 @@ body {
 .field select {
   font: inherit;
   padding: 6px 9px;
-  border: 1px solid #d4dae3;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: #fff;
-  color: #1f2937;
+  background: var(--panel);
+  color: var(--text);
 }
 
 .field input:focus,
 .field textarea:focus {
-  outline: 2px solid #3b82f6;
+  outline: 2px solid var(--focus);
   outline-offset: -1px;
-  border-color: #3b82f6;
+  border-color: var(--focus);
 }
 
 .field input:disabled {
-  background: #f1f4f8;
-  color: #94a3b8;
+  background: var(--disabled-bg);
+  color: var(--text-faint);
 }
 
 .field textarea {
@@ -1288,12 +1284,12 @@ body {
 }
 
 .field input.invalid {
-  border-color: #dc2626;
+  border-color: var(--danger);
 }
 
 .field input.invalid:focus {
-  outline-color: #dc2626;
-  border-color: #dc2626;
+  outline-color: var(--danger);
+  border-color: var(--danger);
 }
 
 .ac-wrap {
@@ -1306,10 +1302,10 @@ body {
   min-width: 140px;
   max-height: 220px;
   overflow: auto;
-  background: #fff;
-  border: 1px solid #e3e8ef;
+  background: var(--panel);
+  border: 1px solid var(--border);
   border-radius: 6px;
-  box-shadow: 0 6px 24px rgba(16, 24, 40, 0.14);
+  box-shadow: var(--shadow);
   padding: 4px;
 }
 
@@ -1327,7 +1323,7 @@ body {
 
 .ac-dropdown button.active,
 .ac-dropdown button:hover {
-  background: #f0f6ff;
+  background: var(--hover);
 }
 
 .w-date {
@@ -1360,7 +1356,7 @@ body {
 
 .unit {
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-muted);
   white-space: nowrap;
 }
 
@@ -1374,7 +1370,7 @@ body {
   align-items: center;
   gap: 5px;
   font-size: 13px;
-  color: #475569;
+  color: var(--text-mid);
   padding-bottom: 7px;
   cursor: pointer;
   white-space: nowrap;
@@ -1388,7 +1384,7 @@ body {
   margin-left: auto;
   font-size: 30px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text-strong);
   letter-spacing: 0.01em;
   padding-bottom: 4px;
 }
@@ -1400,16 +1396,16 @@ body {
 }
 
 .info-block {
-  border: 1px solid #e3e8ef;
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 6px 12px 12px;
   margin: 0;
-  background: #fbfcfe;
+  background: var(--panel-2);
 }
 
 .info-block legend {
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-muted);
   padding: 0 6px;
 }
 
@@ -1436,44 +1432,44 @@ body {
 .manage-btn {
   padding: 3px 10px;
   font-size: 12px;
-  border: 1px solid #d4dae3;
+  border: 1px solid var(--border-strong);
   border-radius: 5px;
-  background: #fff;
+  background: var(--panel);
   cursor: pointer;
-  color: #475569;
+  color: var(--text-mid);
 }
 
 .manage-btn:hover {
-  background: #f4f7fb;
+  background: var(--hover-2);
 }
 
 .submit {
   padding: 11px;
   font-size: 15px;
   font-weight: 600;
-  background: #2563eb;
-  color: #fff;
+  background: var(--primary);
+  color: var(--on-primary);
   border: none;
   border-radius: 8px;
   cursor: pointer;
 }
 
 .submit:hover {
-  background: #1d4ed8;
+  background: var(--primary-hover);
 }
 
 .more-btn {
   padding: 8px;
   font-size: 13px;
-  border: 1px solid #d4dae3;
+  border: 1px solid var(--border-strong);
   border-radius: 8px;
-  background: #fff;
+  background: var(--panel);
   cursor: pointer;
-  color: #475569;
+  color: var(--text-mid);
 }
 
 .more-btn:hover {
-  background: #f4f7fb;
+  background: var(--hover-2);
 }
 
 /* 下拉菜单 */
@@ -1486,10 +1482,10 @@ body {
   top: calc(100% + 4px);
   left: 0;
   min-width: 150px;
-  background: #fff;
-  border: 1px solid #e3e8ef;
+  background: var(--panel);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 6px 24px rgba(16, 24, 40, 0.14);
+  box-shadow: var(--shadow);
   padding: 4px;
   z-index: 60;
 }
@@ -1506,27 +1502,27 @@ body {
 }
 
 .dropdown-menu button:hover {
-  background: #f0f6ff;
+  background: var(--hover);
 }
 
 .dropdown > button {
   padding: 6px 14px;
-  border: 1px solid #d4dae3;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: #fff;
+  background: var(--panel);
   cursor: pointer;
   font-size: 13px;
 }
 
 .dropdown > button:hover {
-  background: #f4f7fb;
+  background: var(--hover-2);
 }
 
 /* 模态框 */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
+  background: var(--backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1534,13 +1530,13 @@ body {
 }
 
 .modal {
-  background: #fff;
+  background: var(--panel);
   border-radius: 10px;
   padding: 18px;
   width: min(680px, 90vw);
   max-height: 90vh;
   overflow: auto;
-  box-shadow: 0 20px 60px rgba(16, 24, 40, 0.3);
+  box-shadow: var(--shadow-lg);
 }
 
 .modal-header {
@@ -1560,13 +1556,13 @@ body {
   font-size: 24px;
   line-height: 1;
   cursor: pointer;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .modal h4 {
   margin: 16px 0 6px;
   font-size: 13px;
-  color: #475569;
+  color: var(--text-mid);
 }
 
 .edit-grid {
@@ -1589,8 +1585,8 @@ body {
 }
 
 .adi {
-  background: #0f172a;
-  color: #cfe1ff;
+  background: var(--code-bg);
+  color: var(--code-text);
   padding: 14px;
   border-radius: 8px;
   overflow: auto;
@@ -1625,22 +1621,22 @@ body {
 
 .modal-footer button {
   padding: 7px 16px;
-  border: 1px solid #d4dae3;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: #fff;
+  background: var(--panel);
   cursor: pointer;
 }
 
 .modal-footer button.primary {
-  background: #2563eb;
-  color: #fff;
-  border-color: #2563eb;
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
 }
 
 .modal-footer button.danger-btn {
-  background: #dc2626;
-  color: #fff;
-  border-color: #dc2626;
+  background: var(--danger);
+  color: var(--on-primary);
+  border-color: var(--danger);
 }
 
 /* 右键菜单 */
@@ -1658,10 +1654,10 @@ body {
 .ctx-menu {
   position: absolute;
   min-width: 120px;
-  background: #fff;
-  border: 1px solid #e3e8ef;
+  background: var(--panel);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 6px 24px rgba(16, 24, 40, 0.16);
+  box-shadow: var(--shadow);
   padding: 4px;
 }
 
@@ -1677,15 +1673,15 @@ body {
 }
 
 .ctx-menu button:hover {
-  background: #f0f6ff;
+  background: var(--hover);
 }
 
 .ctx-menu button.danger {
-  color: #dc2626;
+  color: var(--danger);
 }
 
 .ctx-menu button.danger:hover {
-  background: #fef2f2;
+  background: var(--danger-bg);
 }
 
 /* Toast */
@@ -1694,8 +1690,8 @@ body {
   bottom: 22px;
   left: 50%;
   transform: translateX(-50%);
-  background: #111827;
-  color: #fff;
+  background: var(--toast-bg);
+  color: var(--on-primary);
   padding: 10px 18px;
   border-radius: 8px;
   z-index: 200;

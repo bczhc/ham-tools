@@ -90,20 +90,20 @@ onMounted(load);
   flex-direction: column;
   gap: 2px;
   text-align: left;
-  border: 1px solid #e3e8ef;
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 8px 10px;
-  background: #fff;
+  background: var(--panel);
   cursor: pointer;
 }
 
 .profile-item:hover {
-  background: #f0f6ff;
+  background: var(--hover);
 }
 
 .profile-item.active {
-  border-color: #2563eb;
-  background: #eef4ff;
+  border-color: var(--primary);
+  background: var(--primary-bg);
 }
 
 .profile-op {
@@ -112,12 +112,12 @@ onMounted(load);
 
 .profile-detail {
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .profile-empty {
   text-align: center;
-  color: #94a3b8;
+  color: var(--text-faint);
   padding: 20px;
 }
 

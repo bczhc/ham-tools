@@ -344,10 +344,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style>
-:root {
-  color-scheme: light;
-}
-
 * {
   box-sizing: border-box;
 }
@@ -362,8 +358,8 @@ body,
 body {
   font-family: system-ui, -apple-system, "Segoe UI", "Helvetica Neue", sans-serif;
   font-size: 14px;
-  color: #1f2937;
-  background: #e9edf3;
+  color: var(--text);
+  background: var(--bg);
 }
 
 .adimark {
@@ -382,8 +378,8 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: #fff;
-  border: 1px solid #e3e8ef;
+  background: var(--panel);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 10px 14px;
 }
@@ -394,7 +390,7 @@ body {
 }
 
 .toolbar .count {
-  color: #64748b;
+  color: var(--text-muted);
   font-size: 13px;
 }
 
@@ -406,15 +402,15 @@ body {
 
 .filter-label {
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .filter input {
   font: inherit;
   padding: 5px 8px;
-  border: 1px solid #d4dae3;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: #fff;
+  background: var(--panel);
   width: 130px;
 }
 
@@ -422,32 +418,32 @@ body {
   border: none;
   background: transparent;
   cursor: pointer;
-  color: #94a3b8;
+  color: var(--text-faint);
   font-size: 16px;
   line-height: 1;
   padding: 0 2px;
 }
 
 .clear-btn:hover {
-  color: #dc2626;
+  color: var(--danger);
 }
 
 .list-btn {
   border: none;
   background: transparent;
   cursor: pointer;
-  color: #64748b;
+  color: var(--text-muted);
   font-size: 14px;
   line-height: 1;
   padding: 0 2px;
 }
 
 .list-btn:hover {
-  color: #1d4ed8;
+  color: var(--primary-hover);
 }
 
 .list-btn.active {
-  color: #2563eb;
+  color: var(--primary);
   font-weight: 700;
 }
 
@@ -455,35 +451,35 @@ body {
   padding: 6px 12px;
   font: inherit;
   font-size: 13px;
-  border: 1px solid #d4dae3;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: #fff;
+  background: var(--panel);
   cursor: pointer;
 }
 
 .bulk-btn:hover {
-  background: #f4f7fb;
+  background: var(--hover-2);
 }
 
 .filter input:focus {
-  outline: 2px solid #3b82f6;
+  outline: 2px solid var(--focus);
   outline-offset: -1px;
-  border-color: #3b82f6;
+  border-color: var(--focus);
 }
 
 .filter select {
   font: inherit;
   padding: 5px 8px;
-  border: 1px solid #d4dae3;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: #fff;
+  background: var(--panel);
 }
 
 .qso-list {
   flex: 1;
   overflow: auto;
-  background: #fff;
-  border: 1px solid #e3e8ef;
+  background: var(--panel);
+  border: 1px solid var(--border);
   border-radius: 10px;
 }
 
@@ -497,7 +493,7 @@ body {
 .qso-list td {
   text-align: left;
   padding: 6px 10px;
-  border-bottom: 1px solid #f1f4f8;
+  border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -506,16 +502,16 @@ body {
 .qso-list th {
   position: sticky;
   top: 0;
-  background: #f8fafc;
+  background: var(--header-bg);
   font-weight: 600;
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
 
 .qso-list tbody tr:hover {
-  background: #f0f6ff;
+  background: var(--hover);
 }
 
 .qso-list td.call {
@@ -526,21 +522,21 @@ body {
   max-width: 280px;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .qso-list td.empty {
   text-align: center;
-  color: #94a3b8;
+  color: var(--text-faint);
   padding: 24px;
 }
 
 .qso-list select {
   font: inherit;
   padding: 3px 6px;
-  border: 1px solid #d4dae3;
+  border: 1px solid var(--border-strong);
   border-radius: 5px;
-  background: #fff;
+  background: var(--panel);
   width: 100%;
 }
 
@@ -558,10 +554,10 @@ body {
 .ctx-menu {
   position: absolute;
   min-width: 120px;
-  background: #fff;
-  border: 1px solid #e3e8ef;
+  background: var(--panel);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 6px 24px rgba(16, 24, 40, 0.16);
+  box-shadow: var(--shadow);
   padding: 4px;
 }
 
@@ -578,7 +574,7 @@ body {
 }
 
 .ctx-menu button:hover {
-  background: #f0f6ff;
+  background: var(--hover);
 }
 
 .toast {
@@ -586,8 +582,8 @@ body {
   bottom: 22px;
   left: 50%;
   transform: translateX(-50%);
-  background: #111827;
-  color: #fff;
+  background: var(--toast-bg);
+  color: var(--on-primary);
   padding: 10px 18px;
   border-radius: 8px;
   z-index: 200;
@@ -599,7 +595,7 @@ body {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
+  background: var(--backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -607,13 +603,13 @@ body {
 }
 
 .modal {
-  background: #fff;
+  background: var(--panel);
   border-radius: 10px;
   padding: 18px;
   width: min(520px, 90vw);
   max-height: 90vh;
   overflow: auto;
-  box-shadow: 0 20px 60px rgba(16, 24, 40, 0.3);
+  box-shadow: var(--shadow-lg);
 }
 
 .modal-header {
@@ -633,7 +629,7 @@ body {
   font-size: 24px;
   line-height: 1;
   cursor: pointer;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .detail-grid {
@@ -644,7 +640,7 @@ body {
 }
 
 .detail-grid dt {
-  color: #64748b;
+  color: var(--text-muted);
   font-size: 12px;
 }
 
@@ -656,7 +652,7 @@ body {
 
 .modal .hint {
   margin: 8px 0 4px;
-  color: #64748b;
+  color: var(--text-muted);
   font-size: 13px;
 }
 
@@ -665,15 +661,15 @@ body {
   font: inherit;
   font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   padding: 8px;
-  border: 1px solid #d4dae3;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
   resize: vertical;
 }
 
 .modal textarea:focus {
-  outline: 2px solid #3b82f6;
+  outline: 2px solid var(--focus);
   outline-offset: -1px;
-  border-color: #3b82f6;
+  border-color: var(--focus);
 }
 
 .modal-footer {
@@ -685,16 +681,16 @@ body {
 
 .modal-footer button {
   padding: 6px 14px;
-  border: 1px solid #d4dae3;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: #fff;
+  background: var(--panel);
   cursor: pointer;
   font: inherit;
 }
 
 .modal-footer button.primary {
-  background: #2563eb;
-  color: #fff;
-  border-color: #2563eb;
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
 }
 </style>
