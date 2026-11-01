@@ -126,13 +126,23 @@ fn save_manifest(path: &Path, lines: &[ManifestLine]) -> Result<(), String> {
     std::fs::write(path, content).map_err(|e| e.to_string())
 }
 
-/// A manifest line matches an ADI entry only when every ADIF field (key and
-/// value) is identical.
+/// A manifest line matches an ADI entry when call, date, time, mode and band
+/// are identical; other ADIF fields are ignored. CALL/MODE/BAND are compared
+/// case-insensitively.
+const MATCH_KEYS: [&str; 5] = ["CALL", "QSO_DATE", "TIME_ON", "MODE", "BAND"];
+
 fn matches(adi: &HashMap<String, String>, line: &ManifestLine) -> bool {
-    if adi.len() != line.adi.len() {
-        return false;
-    }
-    adi.iter().all(|(k, v)| line.adi.get(k) == Some(v))
+    MATCH_KEYS.iter().all(|k| match (adi.get(*k), line.adi.get(*k)) {
+        (Some(a), Some(b)) => {
+            if *k == "QSO_DATE" || *k == "TIME_ON" {
+                a == b
+            } else {
+                a.eq_ignore_ascii_case(b)
+            }
+        }
+        (None, None) => true,
+        _ => false,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -216,6 +226,23 @@ pub fn adimark_set_paper_qsl(
     save_manifest(&state.manifest_path, &lines)
 }
 
+#[tauri::command]
+pub fn adimark_save_calls(calls: Vec<String>) -> Result<String, String> {
+    let home = std::env::var("HOME").map_err(|e| e.to_string())?;
+    let mut content = String::new();
+    for c in &calls {
+        content.push_str(c);
+        content.push('\n');
+    }
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let path = std::path::Path::new(&home).join(format!("qsolog_calls_{}.txt", ts));
+    std::fs::write(&path, content).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 // ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
@@ -275,7 +302,8 @@ pub fn run(file_arg: Option<String>) {
             crate::get_mode,
             crate::open_url,
             adimark_load,
-            adimark_set_paper_qsl
+            adimark_set_paper_qsl,
+            adimark_save_calls
         ])
         .run(tauri::generate_context!())
         .expect("error while running adimark");
@@ -298,31 +326,39 @@ mod tests {
     }
 
     #[test]
-    fn matches_ignores_annotation() {
-        let mut adi = HashMap::new();
-        adi.insert("CALL".to_string(), "W1AW".to_string());
-        adi.insert("MODE".to_string(), "FT8".to_string());
+    fn matches_on_five_keys() {
+        let mk = |call: &str, date: &str, time: &str, mode: &str, band: &str| {
+            let mut m = HashMap::new();
+            m.insert("CALL".to_string(), call.to_string());
+            m.insert("QSO_DATE".to_string(), date.to_string());
+            m.insert("TIME_ON".to_string(), time.to_string());
+            m.insert("MODE".to_string(), mode.to_string());
+            m.insert("BAND".to_string(), band.to_string());
+            m
+        };
 
-        let mut mark = HashMap::new();
-        mark.insert(ANNOTATION_KEY.to_string(), "Yes".to_string());
+        let adi = mk("W1AW", "20261003", "095456", "CW", "40m");
         let line = ManifestLine {
-            adi: adi.clone(),
-            mark,
+            adi: mk("w1aw", "20261003", "095456", "cw", "40m"), // case-insensitive
+            mark: HashMap::new(),
         };
         assert!(matches(&adi, &line));
 
+        // extra ADIF fields do not break the match
         let mut adi2 = adi.clone();
-        adi2.insert("CALL".to_string(), "K1ZZ".to_string());
+        adi2.insert("RST_SENT".to_string(), "599".to_string());
+        assert!(matches(&adi2, &line));
+
+        // different MODE -> no match
         let line2 = ManifestLine {
-            adi: adi2,
+            adi: mk("W1AW", "20261003", "095456", "SSB", "40m"),
             mark: HashMap::new(),
         };
         assert!(!matches(&adi, &line2));
 
-        let line3 = ManifestLine {
-            adi: HashMap::from([("CALL".to_string(), "W1AW".to_string())]),
-            mark: HashMap::new(),
-        };
-        assert!(!matches(&adi, &line3)); // missing MODE field
+        // missing key on one side -> no match
+        let mut line3 = line.clone();
+        line3.adi.remove("BAND");
+        assert!(!matches(&adi, &line3));
     }
 }

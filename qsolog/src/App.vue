@@ -143,7 +143,7 @@
           </label>
           <label class="field">
             <span class="label">Note</span>
-            <textarea v-model="form.note" rows="8"></textarea>
+            <textarea ref="noteInput" v-model="form.note" rows="8"></textarea>
           </label>
           <button tabindex="-1" class="submit" @click="submit">Log QSO</button>
           <button tabindex="-1" class="more-btn" @click="toggleMoreInfo">More Info</button>
@@ -320,6 +320,7 @@ const dateInput = ref<HTMLInputElement | null>(null);
 const timeInput = ref<HTMLInputElement | null>(null);
 const freqInput = ref<HTMLInputElement | null>(null);
 const freqRxInput = ref<HTMLInputElement | null>(null);
+const noteInput = ref<HTMLTextAreaElement | null>(null);
 
 const editing = ref<Qso | null>(null);
 const dups = ref<Qso[]>([]);
@@ -459,11 +460,23 @@ function moveFocusSpatial(dir: "up" | "down" | "left" | "right") {
 }
 
 function onCallInput(e: Event) {
-  form.call = (e.target as HTMLInputElement).value.toUpperCase();
+  const el = e.target as HTMLInputElement;
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? el.value.length;
+  form.call = el.value.toUpperCase();
+  nextTick(() => {
+    el.setSelectionRange(start, end);
+  });
 }
 
 function onGridInput(e: Event) {
-  form.grid = formatGrid((e.target as HTMLInputElement).value);
+  const el = e.target as HTMLInputElement;
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? el.value.length;
+  form.grid = formatGrid(el.value);
+  nextTick(() => {
+    el.setSelectionRange(start, end);
+  });
 }
 
 function onMyGridInput(e: Event) {
@@ -987,6 +1000,11 @@ function onKeydown(e: KeyboardEvent) {
     } else {
       freqInput.value?.focus();
     }
+    return;
+  }
+  if (e.ctrlKey && key === "n") {
+    e.preventDefault();
+    noteInput.value?.focus();
     return;
   }
   if (

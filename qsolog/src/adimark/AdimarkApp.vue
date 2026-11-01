@@ -5,7 +5,8 @@
       <label class="filter">
         <span class="filter-label">Call</span>
         <input ref="filterInput" v-model="filter" />
-        <button v-if="filter" tabindex="-1" class="clear-btn" @click="filter = ''">×</button>
+        <button tabindex="-1" class="list-btn" :class="{ active: callList.length > 0 }" @click="openList" title="粘贴呼号列表（每行一个）">☰</button>
+        <button v-if="filter || callList.length" tabindex="-1" class="clear-btn" @click="clearFilter">×</button>
       </label>
       <label class="filter">
         <span class="filter-label">Mode</span>
@@ -24,6 +25,8 @@
           <option value="Queued">Queued</option>
         </select>
       </label>
+      <button tabindex="-1" class="bulk-btn" @click="openBulk">置空为 No</button>
+      <button tabindex="-1" class="bulk-btn" @click="saveCalls">导出呼号</button>
       <span class="count">{{ filtered.length }} / {{ entries.length }}</span>
     </header>
 
@@ -80,6 +83,34 @@
       </table>
     </div>
 
+    <div v-if="listOpen" class="modal-backdrop" @click.self="listOpen = false">
+      <div class="modal">
+        <header class="modal-header">
+          <h3>Filter by callsign list</h3>
+          <button tabindex="-1" class="icon-btn" @click="listOpen = false">×</button>
+        </header>
+        <p class="hint">Paste callsigns, one per line:</p>
+        <textarea v-model="listDraft" rows="10"></textarea>
+        <footer class="modal-footer">
+          <button tabindex="-1" class="primary" @click="applyList">Apply</button>
+          <button tabindex="-1" @click="listOpen = false">Cancel</button>
+        </footer>
+      </div>
+    </div>
+
+    <div v-if="bulkOpen" class="modal-backdrop" @click.self="bulkOpen = false">
+      <div class="modal">
+        <header class="modal-header">
+          <h3>确认操作</h3>
+        </header>
+        <p>把当前显示的 {{ bulkTargets.length }} 条 Paper QSL 为空的条目置为 No？</p>
+        <footer class="modal-footer">
+          <button tabindex="-1" class="primary" @click="confirmBulk">确认</button>
+          <button tabindex="-1" @click="bulkOpen = false">取消</button>
+        </footer>
+      </div>
+    </div>
+
     <div v-if="detail" class="modal-backdrop" @click.self="detail = null">
       <div class="modal">
         <header class="modal-header">
@@ -102,6 +133,8 @@
         <button tabindex="-1" @click="openQrz()">QRZ.com</button>
       </div>
     </div>
+
+    <div v-if="toast" class="toast">{{ toast }}</div>
   </div>
 </template>
 
@@ -117,6 +150,9 @@ const ctx = ref<{ call: string; x: number; y: number } | null>(null);
 const detail = ref<Entry | null>(null);
 const modeFilter = ref("__all__");
 const paperFilter = ref("__all__");
+const callList = ref<string[]>([]);
+const listOpen = ref(false);
+const listDraft = ref("");
 
 const distinctModes = computed(() => {
   const set = new Set<string>();
@@ -137,11 +173,16 @@ const callCounts = computed(() => {
 });
 
 const filtered = computed<{ entry: Entry; index: number }[]>(() => {
-  const q = filter.value.trim().toUpperCase();
   return entries.value
     .map((entry, index) => ({ entry, index }))
     .filter((x) => {
-      if (q && !(x.entry.fields["CALL"] ?? "").toUpperCase().includes(q)) return false;
+      const call = (x.entry.fields["CALL"] ?? "").toUpperCase();
+      if (callList.value.length > 0) {
+        if (!callList.value.includes(call)) return false;
+      } else {
+        const q = filter.value.trim().toUpperCase();
+        if (q && !call.includes(q)) return false;
+      }
       if (modeFilter.value !== "__all__" && (x.entry.fields["MODE"] ?? "") !== modeFilter.value) {
         return false;
       }
@@ -203,9 +244,80 @@ function filterByCall() {
   ctx.value = null;
   if (call) {
     filter.value = call;
+    callList.value = [];
     modeFilter.value = "__all__";
     paperFilter.value = "__all__";
   }
+}
+
+function openList() {
+  listDraft.value = callList.value.join("\n");
+  listOpen.value = true;
+}
+
+function applyList() {
+  callList.value = Array.from(
+    new Set(
+      listDraft.value
+        .split(/\s+/)
+        .map((c) => c.toUpperCase())
+        .filter(Boolean)
+    )
+  );
+  filter.value = "";
+  listOpen.value = false;
+}
+
+function clearFilter() {
+  filter.value = "";
+  callList.value = [];
+}
+
+const bulkOpen = ref(false);
+
+const bulkTargets = computed(() => filtered.value.filter((x) => x.entry.paperQsl === ""));
+
+function openBulk() {
+  bulkOpen.value = true;
+}
+
+async function confirmBulk() {
+  const targets = bulkTargets.value;
+  bulkOpen.value = false;
+  for (const t of targets) {
+    await api.adimarkSetPaperQsl(t.index, "No");
+    entries.value[t.index].paperQsl = "No";
+  }
+}
+
+const toast = ref("");
+let toastTimer: number | undefined;
+
+const filteredCalls = computed(() => {
+  const set = new Set<string>();
+  for (const x of filtered.value) {
+    const c = (x.entry.fields["CALL"] ?? "").toUpperCase();
+    if (c) set.add(c);
+  }
+  return Array.from(set);
+});
+
+function showToast(msg: string) {
+  toast.value = msg;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    toast.value = "";
+  }, 4000);
+}
+
+async function saveCalls() {
+  const calls = filteredCalls.value;
+  if (calls.length === 0) {
+    showToast("没有呼号可保存");
+    return;
+  }
+  const path = await api.adimarkSaveCalls(calls);
+  showToast(`已保存 ${calls.length} 个呼号到 ${path}`);
 }
 
 async function onPaperQsl(i: number, ev: Event) {
@@ -318,6 +430,39 @@ body {
 
 .clear-btn:hover {
   color: #dc2626;
+}
+
+.list-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.list-btn:hover {
+  color: #1d4ed8;
+}
+
+.list-btn.active {
+  color: #2563eb;
+  font-weight: 700;
+}
+
+.bulk-btn {
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 13px;
+  border: 1px solid #d4dae3;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.bulk-btn:hover {
+  background: #f4f7fb;
 }
 
 .filter input:focus {
@@ -436,6 +581,21 @@ body {
   background: #f0f6ff;
 }
 
+.toast {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #111827;
+  color: #fff;
+  padding: 10px 18px;
+  border-radius: 8px;
+  z-index: 200;
+  font-size: 13px;
+  max-width: 80vw;
+  word-break: break-all;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -492,5 +652,49 @@ body {
   margin: 0;
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+.modal .hint {
+  margin: 8px 0 4px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.modal textarea {
+  width: 100%;
+  font: inherit;
+  font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  padding: 8px;
+  border: 1px solid #d4dae3;
+  border-radius: 6px;
+  resize: vertical;
+}
+
+.modal textarea:focus {
+  outline: 2px solid #3b82f6;
+  outline-offset: -1px;
+  border-color: #3b82f6;
+}
+
+.modal-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.modal-footer button {
+  padding: 6px 14px;
+  border: 1px solid #d4dae3;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+  font: inherit;
+}
+
+.modal-footer button.primary {
+  background: #2563eb;
+  color: #fff;
+  border-color: #2563eb;
 }
 </style>

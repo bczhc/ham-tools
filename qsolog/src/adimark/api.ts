@@ -12,3 +12,7 @@ export function adimarkSetPaperQsl(index: number, value: string): Promise<void> 
 export function openUrl(url: string): Promise<void> {
   return invoke<void>("open_url", { url });
 }
+
+export function adimarkSaveCalls(calls: string[]): Promise<string> {
+  return invoke<string>("adimark_save_calls", { calls });
+}

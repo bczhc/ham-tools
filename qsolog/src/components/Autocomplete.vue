@@ -93,10 +93,15 @@ onBeforeUnmount(() => {
 });
 
 function onInput(e: Event) {
-  const v = (e.target as HTMLInputElement).value;
-  emit("update:modelValue", props.uppercase ? v.toUpperCase() : v);
+  const el = e.target as HTMLInputElement;
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? el.value.length;
+  emit("update:modelValue", props.uppercase ? el.value.toUpperCase() : el.value);
   open.value = true;
   idx.value = -1;
+  nextTick(() => {
+    el.setSelectionRange(start, end);
+  });
 }
 
 function onFocus() {
