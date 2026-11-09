@@ -327,7 +327,7 @@ async function onPaperQsl(i: number, ev: Event) {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.ctrlKey && (e.key === "f" || e.key === "F")) {
+  if (e.ctrlKey && (e.key === "l" || e.key === "L")) {
     e.preventDefault();
     filterInput.value?.focus();
   }
