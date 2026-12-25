@@ -12,19 +12,21 @@ use radio_and_ham_tools::{
 use std::f64::consts::{E, PI};
 use std::fs::File;
 use std::io::Read;
-use rand::RngExt;
 
 fn main() -> anyhow::Result<()> {
     let mut rng = rand::rng();
 
     // Chirp
     let sample_rate = 100000;
-    let mut wav_writer = hound::WavWriter::new(File::create_buffered("/home/bczhc/chirp.wav")?, WavSpec {
-        channels: 1,
-        sample_rate,
-        sample_format: SampleFormat::Int,
-        bits_per_sample: 16,
-    })?;
+    let mut wav_writer = hound::WavWriter::new(
+        File::create_buffered("/home/bczhc/chirp.wav")?,
+        WavSpec {
+            channels: 1,
+            sample_rate,
+            sample_format: SampleFormat::Int,
+            bits_per_sample: 16,
+        },
+    )?;
     // 0Hz..3000Hz
     let seconds = 60;
     let mut phase = 0.0;
@@ -37,7 +39,6 @@ fn main() -> anyhow::Result<()> {
         wav_writer.write_sample((iq.re).to_sample::<i16>())?;
     }
     drop(wav_writer);
-
 
     let sample_rate = 1000000;
     // let path = "/home/bczhc/Music/奢香夫人.wav";

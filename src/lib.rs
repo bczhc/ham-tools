@@ -1,5 +1,6 @@
 use crate::sample_formats::SampleFormat;
 use anyhow::anyhow;
+use byteorder::{ReadBytesExt, WriteBytesExt, LE};
 use hound::{WavSpec, WavWriter};
 use num_complex::{Complex, Complex64};
 use rust_decimal::Decimal;
@@ -7,14 +8,13 @@ use rustfft::num_traits::{ToPrimitive, Zero};
 use rustfft::FftPlanner;
 use std::fs::File;
 use std::io;
-use std::io::{BufReader, BufWriter, Seek, Write};
+use std::io::{BufReader, BufWriter, Read, Seek, Write};
 use std::ops::Deref;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::str::FromStr;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::thread::spawn;
-use byteorder::{WriteBytesExt, LE};
 
 pub const SYNC_CHANNEL_SIZE: usize = 10485760;
 
@@ -384,5 +384,29 @@ pub mod test {
         ];
         let hilbert = complex_hilbert(&data);
         println!("{:?}", hilbert);
+    }
+}
+
+pub trait WriteIq {
+    fn write_iq(&mut self, iq: Complex64) -> io::Result<()>;
+}
+
+impl<T: Write> WriteIq for T {
+    fn write_iq(&mut self, iq: Complex64) -> io::Result<()> {
+        self.write_f32::<LE>(iq.re.clamp(-1., 1.) as _)?;
+        self.write_f32::<LE>(iq.im.clamp(-1., 1.) as _)?;
+        Ok(())
+    }
+}
+
+pub trait ReadIq {
+    fn read_iq(&mut self) -> io::Result<Complex64>;
+}
+
+impl<R: Read> ReadIq for R {
+    fn read_iq(&mut self) -> io::Result<Complex64> {
+        let i = self.read_f32::<LE>()?.clamp(-1., 1.);
+        let q = self.read_f32::<LE>()?.clamp(-1., 1.);
+        Ok(Complex64::new(i as _, q as _))
     }
 }

@@ -26,7 +26,11 @@ struct Args {
     /// ADIF output
     output: PathBuf,
     /// My callsign
+    #[arg(short = 'c', long)]
     station_callsign: String,
+    /// Sheet index; The leftmost is 0
+    #[arg(default_value = "0")]
+    sheet_index: usize,
 }
 
 /// (<adif_name>, <value>)
@@ -38,10 +42,11 @@ fn main() -> anyhow::Result<()> {
 
     let mut doc: Ods<_> = open_workbook(&args.input)?;
     let worksheets = doc.worksheets();
-    for (_, sheet) in worksheets.iter().skip(1) {
-        process_sheet(&sheet, &args, &mut adif)?;
-        println!();
-    }
+    let Some((_, sheet)) = worksheets.get(args.sheet_index) else {
+        return Err(anyhow::anyhow!("Invalid sheet index: {}", args.sheet_index));
+    };
+    process_sheet(sheet, &args, &mut adif)?;
+    println!();
     
     Ok(())
 }
