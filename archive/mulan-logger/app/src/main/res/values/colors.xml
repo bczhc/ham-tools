@@ -1,0 +1,12 @@
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="input_text">#FF000000</color>
+    <color name="input_text_worked">#FFFFFFFF</color>
+    <color name="input_bg">#FFFFFFFF</color>
+    <color name="input_stroke">#FFBBBBBB</color>
+    <color name="worked_bg">#FFD32F2F</color>
+    <color name="header_text">#FF000000</color>
+    <color name="log_text">#FF000000</color>
+    <color name="focus_stroke">#FF2962FF</color>
+</resources>

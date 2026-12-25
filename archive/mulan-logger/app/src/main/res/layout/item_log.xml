@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp">
+
+    <TextView
+        android:id="@+id/seqText"
+        android:layout_width="@dimen/col_seq"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:textColor="@color/log_text"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/timeText"
+        android:layout_width="@dimen/col_time"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:textColor="@color/log_text"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/callsignText"
+        android:layout_width="@dimen/col_call"
+        android:layout_height="wrap_content"
+        android:textColor="@color/log_text"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/exchangeText"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:textColor="@color/log_text"
+        android:textSize="16sp" />
+</LinearLayout>
