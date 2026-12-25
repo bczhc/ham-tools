@@ -1,2 +1,13 @@
-/target
+# Build & IDE artifacts
+target/
+node_modules/
+dist/
 __pycache__/
+*.pyc
+.idea/
+.vscode/
+.gradle/
+local.properties
+*.bak
+*.swp
+.DS_Store
