@@ -8,7 +8,6 @@ Subcommands:
   config       Print active configuration file and resolved paths
   init-config  Write a starter hamlog.toml from hamlog.example.toml
   sync         Export qsolog, back up configured DBs, sync WSJT-X, and rebuild merged ADI
-  merge        Recursively merge all .adi files in a directory into one deduplicated, sorted ADI
   lotw         Split an ADI by MY_GRIDSQUARE and upload each station location via tqsl
   grids        Show MY_GRIDSQUARE distribution and list QSOs missing MY_GRIDSQUARE
   status       Show QSO counts, band/mode breakdown, recent QSOs, and log git status
@@ -409,19 +408,6 @@ def _run_merge(
     return 0
 
 
-def cmd_merge(args: argparse.Namespace, cfg: HamConfig) -> int:
-    directory = Path(args.directory).expanduser().resolve() if args.directory else cfg.log_dir
-    if args.output:
-        out_p = Path(args.output).expanduser()
-        output = (directory / out_p).resolve() if not out_p.is_absolute() else out_p.resolve()
-    elif args.directory:
-        output = (directory / "merged_all.adi").resolve()
-    else:
-        output = cfg.merged_adi
-    print(f"{OUT.dim('[config]')} {OUT.dim(cfg.config_path)}")
-    return _run_merge(directory, output, cfg.ignore_dirs)
-
-
 def cmd_sync(args: argparse.Namespace, cfg: HamConfig) -> int:
     print(f"{OUT.dim('[config]')} {OUT.dim(cfg.config_path)}")
     if not cfg.log_dir.is_dir():
@@ -808,11 +794,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_sync.add_argument("--no-wsjtx", action="store_true", help="Skip syncing wsjtx_live_adi")
     p_sync.add_argument("--wsjtx-live", default=None, help="Override [paths].wsjtx_live_adi")
     p_sync.set_defaults(func=cmd_sync, needs_config=True)
-
-    p_merge = sub.add_parser("merge", help="Recursively merge all .adi files in a directory")
-    p_merge.add_argument("directory", nargs="?", default=None, help="Directory to scan (default: config log_dir)")
-    p_merge.add_argument("output", nargs="?", default=None, help="Output ADI path (default: config merged_adi)")
-    p_merge.set_defaults(func=cmd_merge, needs_config=True)
 
     p_lotw = sub.add_parser("lotw", help="Split ADI by MY_GRIDSQUARE and upload to LoTW via tqsl")
     p_lotw.add_argument("adi", nargs="?", default=None, help="ADI file (default: config merged_adi)")

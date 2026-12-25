@@ -23,5 +23,4 @@ hamlog status           # QSO count, mode/band breakdown, recent QSOs, git statu
 hamlog adimark [FILE]   # launch qsolog --adimark on configured merged_adi (or FILE)
 hamlog lotw [FILE]      # split by MY_GRIDSQUARE and upload to LoTW via tqsl
 hamlog grids [FILE]     # show MY_GRIDSQUARE distribution and missing-grid QSOs
-hamlog merge [DIR] [OUT]# standalone recursive ADIF merge
 ```
