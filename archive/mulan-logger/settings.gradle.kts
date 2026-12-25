@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "记录池"
+rootProject.name = "ham-logger"
 include(":app")

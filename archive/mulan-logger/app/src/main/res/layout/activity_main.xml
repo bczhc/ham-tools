@@ -1,104 +1,97 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
-    android:orientation="vertical"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    >
-    <com.google.android.material.appbar.MaterialToolbar
+    android:orientation="vertical"
+    android:background="@color/white">
+
+    <!-- 列标题 -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:menu="@menu/main"
-        app:title="记录"
-        android:id="@+id/tool_bar"
-        />
-    <androidx.constraintlayout.widget.ConstraintLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:padding="16dp">
-
-        <!-- Button for Date Selection -->
-        <Button
-            android:id="@+id/selectDateButton"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:text="选择日期"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintHorizontal_bias="0.5"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
-
-        <!-- Button for Time Selection -->
-        <Button
-            android:id="@+id/selectTimeButton"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:text="选择时间"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/selectDateButton" />
-
-        <!-- TextView to display selected date and time -->
-        <TextView
-            android:id="@+id/feedbackTextView"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:text="请选择日期和时间"
-            android:textSize="16sp"
-            android:textColor="@android:color/black"
-            android:gravity="center"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/selectTimeButton" />
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="6dp">
 
         <TextView
-            android:id="@+id/entryCountTextView"
-            android:layout_width="0dp"
+            android:layout_width="@dimen/col_seq"
             android:layout_height="wrap_content"
-            android:text=""
-            android:gravity="center"
+            android:text="@string/col_seq"
+            android:textColor="@color/header_text"
             android:textSize="14sp"
-            android:textColor="@android:color/black"
-            app:layout_constraintTop_toBottomOf="@id/feedbackTextView"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent" />
+            android:textStyle="bold" />
 
-        <!-- EditText for user to input text -->
-        <ScrollView
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            app:layout_constraintBottom_toTopOf="@id/recordButton"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintHeight_percent="0.4"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/entryCountTextView"
-            app:layout_constraintVertical_bias="0.5"
-            android:fillViewport="true"
-            >
-            <EditText
-                android:id="@+id/inputEditText"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="在此输入备注或说明..."
-                android:gravity="top|start"
-                android:background="@android:drawable/edit_text"
-                android:padding="10dp"
-                android:textSize="16sp"
-                android:inputType="textMultiLine"
-                android:scrollbars="vertical"
-                />
-        </ScrollView>
+        <TextView
+            android:layout_width="@dimen/col_time"
+            android:layout_height="wrap_content"
+            android:text="@string/col_time"
+            android:textColor="@color/header_text"
+            android:textSize="14sp"
+            android:textStyle="bold" />
 
-        <!-- Record Button -->
-        <Button
-            android:id="@+id/recordButton"
+        <TextView
+            android:layout_width="@dimen/col_call"
+            android:layout_height="wrap_content"
+            android:text="@string/col_call"
+            android:textColor="@color/header_text"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="记录"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent" />
+            android:layout_weight="1"
+            android:text="@string/col_exchange"
+            android:textColor="@color/header_text"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
-    </androidx.constraintlayout.widget.ConstraintLayout>
+    <!-- 日志列表 -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/logList"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <!-- 底部输入行 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:padding="8dp">
+
+        <pers.zhc.android.hamlog.NoImeEditText
+            android:id="@+id/callsignInput"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="0.35"
+            android:background="@drawable/bg_input"
+            android:hint="@string/hint_callsign"
+            android:imeOptions="actionDone|flagNoExtractUi|flagNoFullscreen"
+            android:importantForAutofill="no"
+            android:inputType="textVisiblePassword"
+            android:maxLines="1"
+            android:padding="12dp"
+            android:textColor="@color/input_text"
+            android:textSize="18sp" />
+
+        <pers.zhc.android.hamlog.NoImeEditText
+            android:id="@+id/exchangeInput"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="0.65"
+            android:background="@drawable/bg_input"
+            android:hint="@string/hint_exchange"
+            android:imeOptions="actionDone|flagNoExtractUi|flagNoFullscreen"
+            android:importantForAutofill="no"
+            android:inputType="textVisiblePassword"
+            android:maxLines="1"
+            android:padding="12dp"
+            android:textColor="@color/input_text"
+            android:textSize="18sp" />
+    </LinearLayout>
 </LinearLayout>

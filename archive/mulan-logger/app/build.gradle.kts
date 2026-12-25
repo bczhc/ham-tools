@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "pers.zhc.android.memosink"
+    namespace = "pers.zhc.android.hamlog"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "pers.zhc.android.memosink"
+        applicationId = "pers.zhc.android.hamlog"
         minSdk = 24
         targetSdk = 35
         versionCode = 1
@@ -18,6 +18,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            isDebuggable = true
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -30,6 +33,9 @@ android {
     kotlinOptions {
         jvmTarget = "1.8"
     }
+    buildFeatures {
+        viewBinding = true
+    }
 }
 
 dependencies {
@@ -39,6 +45,7 @@ dependencies {
     implementation(libs.material)
     implementation(libs.androidx.activity)
     implementation(libs.androidx.constraintlayout)
+    implementation(libs.androidx.recyclerview)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

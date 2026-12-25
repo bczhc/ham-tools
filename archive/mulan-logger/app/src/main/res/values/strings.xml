@@ -1,3 +1,9 @@
 <resources>
-    <string name="app_name">记录池</string>
+    <string name="app_name">通联日志</string>
+    <string name="hint_callsign">呼号</string>
+    <string name="hint_exchange">交换信息</string>
+    <string name="col_seq">序号</string>
+    <string name="col_time">UTC</string>
+    <string name="col_call">呼号</string>
+    <string name="col_exchange">交换信息</string>
 </resources>

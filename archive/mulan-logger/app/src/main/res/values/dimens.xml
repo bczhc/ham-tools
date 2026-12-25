@@ -1,0 +1,5 @@
+<resources>
+    <dimen name="col_seq">64dp</dimen>
+    <dimen name="col_time">96dp</dimen>
+    <dimen name="col_call">128dp</dimen>
+</resources>
