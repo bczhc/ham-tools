@@ -4,14 +4,14 @@ Config-driven, zero-dependency Python 3 ADIF log management CLI using a single p
 
 ## Configuration (Single Source of Truth)
 
-All paths and defaults live in `~/.config/bczhc/ham.toml` (override with `--config <path>` or `$HAM_CONFIG`). There are no hidden hardcoded paths in code.
+All paths and defaults live in `~/.config/hamlog.toml` (override with `--config <path>` or `$HAMLOG_CONFIG`). There are no hidden hardcoded paths in code.
 
 ```bash
-hamlog init-config   # create starter ~/.config/bczhc/ham.toml from ham.example.toml
+hamlog init-config   # create starter ~/.config/hamlog.toml from hamlog.example.toml
 hamlog config        # inspect every resolved path and check existence
 ```
 
-See [ham.example.toml](./ham.example.toml) for all keys.
+See [hamlog.example.toml](./hamlog.example.toml) for all keys.
 
 ## Commands
 

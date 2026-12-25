@@ -2,11 +2,11 @@
 """hamlog — Config-driven ADIF log management CLI.
 
 All paths and defaults come from a single explicit TOML file
-(~/.config/bczhc/ham.toml, overridable via --config or $HAM_CONFIG).
+(~/.config/hamlog.toml, overridable via --config or $HAMLOG_CONFIG).
 
 Subcommands:
   config       Print active configuration file and resolved paths
-  init-config  Write a starter ham.toml from ham.example.toml
+  init-config  Write a starter hamlog.toml from hamlog.example.toml
   sync         Export qsolog, back up configured DBs, sync WSJT-X, and rebuild merged ADI
   merge        Recursively merge all .adi files in a directory into one deduplicated, sorted ADI
   lotw         Split an ADI by MY_GRIDSQUARE and upload each station location via tqsl
@@ -36,9 +36,9 @@ if str(_SCRIPT_DIR) not in sys.path:
 import adif  # noqa: E402
 
 DEFAULT_CONFIG_PATH = Path(
-    os.environ.get("HAM_CONFIG", str(Path.home() / ".config" / "bczhc" / "ham.toml"))
+    os.environ.get("HAMLOG_CONFIG", str(Path.home() / ".config" / "hamlog.toml"))
 )
-EXAMPLE_CONFIG_PATH = _SCRIPT_DIR / "ham.example.toml"
+EXAMPLE_CONFIG_PATH = _SCRIPT_DIR / "hamlog.example.toml"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -75,7 +75,7 @@ def load_config(config_path: Path, *, log_dir_override: str | None = None) -> Ha
     if not cfg_file.is_file():
         raise FileNotFoundError(
             f"配置文件不存在: {cfg_file}\n"
-            f"请先运行 `hamlog init-config` 生成配置，或通过 --config / $HAM_CONFIG 指定路径。"
+            f"请先运行 `hamlog init-config` 生成配置，或通过 --config / $HAMLOG_CONFIG 指定路径。"
         )
 
     with cfg_file.open("rb") as fh:
@@ -592,12 +592,12 @@ def cmd_adimark(args: argparse.Namespace, cfg: HamConfig) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="hamlog",
-        description="Config-driven ADIF log management CLI (reads ~/.config/bczhc/ham.toml)",
+        description="Config-driven ADIF log management CLI (reads ~/.config/hamlog.toml)",
     )
     parser.add_argument(
         "--config",
         default=str(DEFAULT_CONFIG_PATH),
-        help=f"Path to ham.toml (default: {DEFAULT_CONFIG_PATH}, or $HAM_CONFIG)",
+        help=f"Path to hamlog.toml (default: {DEFAULT_CONFIG_PATH}, or $HAMLOG_CONFIG)",
     )
     parser.add_argument(
         "--dir",
@@ -606,7 +606,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_init = sub.add_parser("init-config", help="Create starter ham.toml config file")
+    p_init = sub.add_parser("init-config", help="Create starter hamlog.toml config file")
     p_init.add_argument("-f", "--force", action="store_true", help="Overwrite existing config file")
     p_init.set_defaults(func=cmd_init_config, needs_config=False)
 

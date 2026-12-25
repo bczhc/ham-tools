@@ -75,7 +75,7 @@ class AdifTests(unittest.TestCase):
     def test_load_toml_config(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            cfg_path = root / "ham.toml"
+            cfg_path = root / "hamlog.toml"
             cfg_path.write_text(
                 f"""
 [paths]

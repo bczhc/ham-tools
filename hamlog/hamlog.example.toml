@@ -1,6 +1,6 @@
-# Unified Amateur Radio Workflow Configuration Template
-# Copy to ~/.config/bczhc/ham.toml (or run `hamlog init-config`) and edit to taste.
-# Override at runtime with: `hamlog --config <path> ...` or `$HAM_CONFIG`.
+# hamlog Configuration Template
+# Copy to ~/.config/hamlog.toml (or run `hamlog init-config`) and edit to taste.
+# Override at runtime with: `hamlog --config <path> ...` or `$HAMLOG_CONFIG`.
 
 [paths]
 # Root directory of your ADIF logs (contests/, pota/, wsjtx/, etc.)
