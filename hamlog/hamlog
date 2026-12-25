@@ -46,7 +46,6 @@ class HamConfig:
     config_path: Path
     log_dir: Path
     merged_adi: Path
-    qsolog_adi: Path
     wsjtx_dir: Path
     wsjtx_live_adi: Path
     qsolog_bin: str
@@ -98,7 +97,6 @@ def load_config(config_path: Path, *, log_dir_override: str | None = None) -> Ha
         else _expand(req_str(paths, "log_dir", "paths"))
     )
     merged_adi = _expand(req_str(paths, "merged_adi", "paths"), base=log_dir)
-    qsolog_adi = _expand(req_str(paths, "qsolog_adi", "paths"), base=log_dir)
     wsjtx_dir = _expand(req_str(paths, "wsjtx_dir", "paths"), base=log_dir)
     wsjtx_live_adi = _expand(req_str(paths, "wsjtx_live_adi", "paths"))
     qsolog_bin = _resolve_bin(req_str(paths, "qsolog_bin", "paths"))
@@ -129,7 +127,6 @@ def load_config(config_path: Path, *, log_dir_override: str | None = None) -> Ha
         config_path=cfg_file,
         log_dir=log_dir,
         merged_adi=merged_adi,
-        qsolog_adi=qsolog_adi,
         wsjtx_dir=wsjtx_dir,
         wsjtx_live_adi=wsjtx_live_adi,
         qsolog_bin=qsolog_bin,
@@ -220,7 +217,6 @@ def cmd_config(args: argparse.Namespace, cfg: HamConfig) -> int:
     print(f"config_file    : {cfg.config_path}")
     print(f"log_dir        : {cfg.log_dir} [{_mark_exists(cfg.log_dir)}]")
     print(f"merged_adi     : {cfg.merged_adi} [{_mark_exists(cfg.merged_adi)}]")
-    print(f"qsolog_adi     : {cfg.qsolog_adi} [{_mark_exists(cfg.qsolog_adi)}]")
     print(f"wsjtx_dir      : {cfg.wsjtx_dir} [{_mark_exists(cfg.wsjtx_dir)}]")
     print(f"wsjtx_live_adi : {cfg.wsjtx_live_adi} [{_mark_exists(cfg.wsjtx_live_adi)}]")
     print(f"qsolog_bin     : {cfg.qsolog_bin} [{'OK -> ' + qsolog_found if qsolog_found else 'MISSING'}]")
@@ -236,21 +232,35 @@ def cmd_config(args: argparse.Namespace, cfg: HamConfig) -> int:
     return 0
 
 
-def _run_merge(directory: Path, output: Path, ignore_dirs: frozenset[str]) -> int:
+def _run_merge(
+    directory: Path,
+    output: Path,
+    ignore_dirs: frozenset[str],
+    *,
+    extra_sources: list[tuple[str, Path]] | None = None,
+) -> int:
     files = discover_adi_files(directory, ignore_dirs=ignore_dirs, exclude_output=output)
     record_lists: list[list[adif.Record]] = []
     anomalies: list[str] = []
+    labels: list[str] = []
     for f in files:
         _, recs, anoms = adif.parse_adi_file(f)
         anomalies.extend(anoms)
         record_lists.append(recs)
+        labels.append(str(f.relative_to(directory)))
+
+    for label, extra_path in extra_sources or []:
+        _, recs, anoms = adif.parse_adi_file(extra_path)
+        anomalies.extend(anoms)
+        record_lists.append(recs)
+        labels.append(label)
 
     records, total, dups = adif.merge_records(record_lists, sort=True)
     adif.write_adi_file(output, records, header=adif.make_header("HAMLOG"), strip_date_type=True)
 
-    print(f"处理文件 {len(files)} 个 (根目录: {directory}):")
-    for f in files:
-        print(f"  {f.relative_to(directory)}")
+    print(f"处理来源 {len(labels)} 个 (根目录: {directory}):")
+    for label in labels:
+        print(f"  {label}")
     print(f"解析记录: {total}")
     print(f"去重记录: {dups}")
     print(f"写入记录: {len(records)} (已按日期时间排序)")
@@ -284,59 +294,63 @@ def cmd_sync(args: argparse.Namespace, cfg: HamConfig) -> int:
         print(f"错误: 日志目录不存在: {cfg.log_dir}", file=sys.stderr)
         return 1
 
-    # 1. Export qsolog
-    if not args.no_qsolog:
-        qsolog_bin = shutil.which(cfg.qsolog_bin) or (
-            cfg.qsolog_bin if Path(cfg.qsolog_bin).is_file() else None
-        )
-        if qsolog_bin is None:
-            print(f"警告: 找不到 qsolog ({cfg.qsolog_bin})，跳过导出", file=sys.stderr)
-        else:
-            print(f"[1/4] 导出 qsolog: {qsolog_bin} -> {cfg.qsolog_adi}")
-            subprocess.run([qsolog_bin, "--export-adi", str(cfg.qsolog_adi)], check=True)
-    else:
-        print("[1/4] 跳过 qsolog 导出 (--no-qsolog)")
-
-    # 2. Backup configured SQLite DBs
-    if cfg.backup_dir and cfg.backup_files and not args.no_backup:
-        cfg.backup_dir.mkdir(parents=True, exist_ok=True)
-        backed = []
-        for name, src in sorted(cfg.backup_files.items()):
-            if src.is_file():
-                dst = cfg.backup_dir / name
-                shutil.copy2(src, dst)
-                backed.append(f"{src} -> {dst}")
+    # 1. Export qsolog to a temporary file (no leftover qsolog.adi in log_dir)
+    with tempfile.TemporaryDirectory(prefix="hamlog-qsolog-") as tmpdir:
+        extra_sources: list[tuple[str, Path]] = []
+        if not args.no_qsolog:
+            qsolog_bin = shutil.which(cfg.qsolog_bin) or (
+                cfg.qsolog_bin if Path(cfg.qsolog_bin).is_file() else None
+            )
+            if qsolog_bin is None:
+                print(f"警告: 找不到 qsolog ({cfg.qsolog_bin})，跳过导出", file=sys.stderr)
             else:
-                print(f"  [跳过] 源数据库不存在: {src}", file=sys.stderr)
-        print(f"[2/4] 数据库备份 ({len(backed)} 个):")
-        for line in backed:
-            print(f"  {line}")
-    else:
-        print("[2/4] 跳过数据库备份")
-
-    # 3. Lossless WSJT-X sync
-    if not args.no_wsjtx:
-        live_wsjtx = (
-            Path(args.wsjtx_live).expanduser().resolve()
-            if args.wsjtx_live
-            else cfg.wsjtx_live_adi
-        )
-        if live_wsjtx.is_file():
-            live_n, arch_added = sync_wsjtx_lossless(live_wsjtx, cfg.wsjtx_dir)
-            msg = f"[3/4] 同步 WSJT-X: {live_wsjtx} -> {cfg.wsjtx_dir / 'current.adi'} ({live_n} 条)"
-            if arch_added:
-                msg += f"，并归档 {arch_added} 条历史记录 -> {cfg.wsjtx_dir / 'archive.adi'}"
-            print(msg)
+                tmp_qsolog = Path(tmpdir) / "qsolog.adi"
+                print(f"[1/4] 临时导出 qsolog: {qsolog_bin} -> {tmp_qsolog}")
+                subprocess.run([qsolog_bin, "--export-adi", str(tmp_qsolog)], check=True)
+                extra_sources.append(("(qsolog live export)", tmp_qsolog))
         else:
-            print(f"[3/4] 警告: 未找到 {live_wsjtx}，跳过 WSJT-X 同步", file=sys.stderr)
-    else:
-        print("[3/4] 跳过 WSJT-X 同步 (--no-wsjtx)")
+            print("[1/4] 跳过 qsolog 导出 (--no-qsolog)")
 
-    # 4. Merge everything
-    print(f"[4/4] 合并全部 ADIF -> {cfg.merged_adi}")
-    rc = _run_merge(cfg.log_dir, cfg.merged_adi, cfg.ignore_dirs)
-    if rc != 0:
-        return rc
+        # 2. Backup configured SQLite DBs
+        if cfg.backup_dir and cfg.backup_files and not args.no_backup:
+            cfg.backup_dir.mkdir(parents=True, exist_ok=True)
+            backed = []
+            for name, src in sorted(cfg.backup_files.items()):
+                if src.is_file():
+                    dst = cfg.backup_dir / name
+                    shutil.copy2(src, dst)
+                    backed.append(f"{src} -> {dst}")
+                else:
+                    print(f"  [跳过] 源数据库不存在: {src}", file=sys.stderr)
+            print(f"[2/4] 数据库备份 ({len(backed)} 个):")
+            for line in backed:
+                print(f"  {line}")
+        else:
+            print("[2/4] 跳过数据库备份")
+
+        # 3. Lossless WSJT-X sync
+        if not args.no_wsjtx:
+            live_wsjtx = (
+                Path(args.wsjtx_live).expanduser().resolve()
+                if args.wsjtx_live
+                else cfg.wsjtx_live_adi
+            )
+            if live_wsjtx.is_file():
+                live_n, arch_added = sync_wsjtx_lossless(live_wsjtx, cfg.wsjtx_dir)
+                msg = f"[3/4] 同步 WSJT-X: {live_wsjtx} -> {cfg.wsjtx_dir / 'current.adi'} ({live_n} 条)"
+                if arch_added:
+                    msg += f"，并归档 {arch_added} 条历史记录 -> {cfg.wsjtx_dir / 'archive.adi'}"
+                print(msg)
+            else:
+                print(f"[3/4] 警告: 未找到 {live_wsjtx}，跳过 WSJT-X 同步", file=sys.stderr)
+        else:
+            print("[3/4] 跳过 WSJT-X 同步 (--no-wsjtx)")
+
+        # 4. Merge everything
+        print(f"[4/4] 合并全部 ADIF -> {cfg.merged_adi}")
+        rc = _run_merge(cfg.log_dir, cfg.merged_adi, cfg.ignore_dirs, extra_sources=extra_sources)
+        if rc != 0:
+            return rc
 
     # 5. Git status / optional auto-commit
     if (cfg.log_dir / ".git").exists():
@@ -601,7 +615,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_sync = sub.add_parser("sync", help="Export qsolog, backup DBs, sync WSJT-X, and rebuild merged ADI")
     p_sync.add_argument("-c", "--commit", action="store_true", help="Auto-commit changes if log_dir is a git repo")
-    p_sync.add_argument("--no-qsolog", action="store_true", help="Skip exporting qsolog_adi")
+    p_sync.add_argument("--no-qsolog", action="store_true", help="Skip temporary qsolog ADIF export")
     p_sync.add_argument("--no-backup", action="store_true", help="Skip SQLite DB backups")
     p_sync.add_argument("--no-wsjtx", action="store_true", help="Skip syncing wsjtx_live_adi")
     p_sync.add_argument("--wsjtx-live", default=None, help="Override [paths].wsjtx_live_adi")

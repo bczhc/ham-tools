@@ -81,7 +81,6 @@ class AdifTests(unittest.TestCase):
 [paths]
 log_dir = "{root}/logs"
 merged_adi = "all.adi"
-qsolog_adi = "qsolog.adi"
 wsjtx_dir = "wsjtx"
 wsjtx_live_adi = "{root}/live.adi"
 qsolog_bin = "/usr/bin/true"

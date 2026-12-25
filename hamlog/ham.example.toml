@@ -9,9 +9,6 @@ log_dir = "~/Documents/业余无线电/日志"
 # Merged master ADIF file (relative to log_dir, or absolute path)
 merged_adi = "merged_all.adi"
 
-# Daily qsolog ADIF export path (relative to log_dir, or absolute path)
-qsolog_adi = "qsolog.adi"
-
 # WSJT-X archive/current subdirectory (relative to log_dir, or absolute path)
 wsjtx_dir = "wsjtx"
 
