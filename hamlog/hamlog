@@ -1,56 +1,153 @@
 #!/usr/bin/env python3
-"""hamlog — Unified ADIF log management CLI for BD4WMQ.
+"""hamlog — Config-driven ADIF log management CLI.
+
+All paths and defaults come from a single explicit TOML file
+(~/.config/bczhc/ham.toml, overridable via --config or $HAM_CONFIG).
 
 Subcommands:
-  sync    Export qsolog, safely sync live WSJT-X log, back up DBs, and rebuild merged_all.adi
-  merge   Recursively merge all .adi files in a directory into one deduplicated, sorted ADI
-  lotw    Split an ADI by MY_GRIDSQUARE and upload each station location via tqsl
-  grids   Show MY_GRIDSQUARE distribution and list QSOs missing MY_GRIDSQUARE
-  status  Show QSO counts, band/mode breakdown, recent QSOs, and log git status
+  config       Print active configuration file and resolved paths
+  init-config  Write a starter ham.toml from ham.example.toml
+  sync         Export qsolog, back up configured DBs, sync WSJT-X, and rebuild merged ADI
+  merge        Recursively merge all .adi files in a directory into one deduplicated, sorted ADI
+  lotw         Split an ADI by MY_GRIDSQUARE and upload each station location via tqsl
+  grids        Show MY_GRIDSQUARE distribution and list QSOs missing MY_GRIDSQUARE
+  status       Show QSO counts, band/mode breakdown, recent QSOs, and log git status
+  adimark      Launch qsolog --adimark on the configured merged_adi (or an explicit FILE)
 """
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-# Allow running via symlink from ~/bin/hamlog
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
 import adif  # noqa: E402
 
-DEFAULT_LOG_DIR = Path(
-    os.environ.get("HAMLOG_DIR", str(Path.home() / "Documents" / "业余无线电" / "日志"))
+DEFAULT_CONFIG_PATH = Path(
+    os.environ.get("HAM_CONFIG", str(Path.home() / ".config" / "bczhc" / "ham.toml"))
 )
-DEFAULT_WSJTX_LIVE = Path(
-    os.environ.get("WSJTX_LOG_ADI", str(Path.home() / ".local" / "share" / "WSJT-X" / "wsjtx_log.adi"))
-)
-DEFAULT_QSOLOG_DB = Path.home() / ".config" / "bczhc" / "qsolog" / "log.db"
-DEFAULT_NOT1MM_DB = Path.home() / ".local" / "share" / "not1mm" / "ham.db"
-
-IGNORED_DIRS = frozenset({".git", ".backups", "__pycache__", "legacy", ".lagacy"})
+EXAMPLE_CONFIG_PATH = _SCRIPT_DIR / "ham.example.toml"
 
 
-def _find_qsolog_bin() -> str | None:
-    for candidate in ("qsolog", "qsolog_0.1.0_amd64.AppImage"):
-        found = shutil.which(candidate)
-        if found:
-            return found
-    fallback = Path.home() / "bin" / "qsolog_0.1.0_amd64.AppImage"
-    return str(fallback) if fallback.is_file() else None
+@dataclasses.dataclass(frozen=True)
+class HamConfig:
+    config_path: Path
+    log_dir: Path
+    merged_adi: Path
+    qsolog_adi: Path
+    wsjtx_dir: Path
+    wsjtx_live_adi: Path
+    qsolog_bin: str
+    ignore_dirs: frozenset[str]
+    backup_dir: Path | None
+    backup_files: dict[str, Path]
+    lotw_action: str
+    lotw_verify: str | None
 
 
-def discover_adi_files(directory: Path, exclude_output: Path | None = None) -> list[Path]:
-    """Find all .adi files under directory, skipping ignored dirs and output file."""
+def _expand(raw: str, base: Path | None = None) -> Path:
+    p = Path(os.path.expandvars(raw)).expanduser()
+    if not p.is_absolute() and base is not None:
+        return (base / p).resolve()
+    return p.resolve()
+
+
+def _resolve_bin(raw: str) -> str:
+    expanded = os.path.expandvars(raw)
+    if "/" in expanded or expanded.startswith("~"):
+        return str(Path(expanded).expanduser())
+    return expanded
+
+
+def load_config(config_path: Path, *, log_dir_override: str | None = None) -> HamConfig:
+    cfg_file = config_path.expanduser().resolve()
+    if not cfg_file.is_file():
+        raise FileNotFoundError(
+            f"配置文件不存在: {cfg_file}\n"
+            f"请先运行 `hamlog init-config` 生成配置，或通过 --config / $HAM_CONFIG 指定路径。"
+        )
+
+    with cfg_file.open("rb") as fh:
+        data = tomllib.load(fh)
+
+    paths = data.get("paths") or {}
+    if not isinstance(paths, dict):
+        raise ValueError(f"{cfg_file}: 缺少 [paths] 配置段")
+
+    def req_str(section: dict, key: str, sec_name: str) -> str:
+        val = section.get(key)
+        if not isinstance(val, str) or not val.strip():
+            raise ValueError(f"{cfg_file}: [{sec_name}].{key} 必须为非空字符串")
+        return val.strip()
+
+    log_dir = (
+        _expand(log_dir_override)
+        if log_dir_override
+        else _expand(req_str(paths, "log_dir", "paths"))
+    )
+    merged_adi = _expand(req_str(paths, "merged_adi", "paths"), base=log_dir)
+    qsolog_adi = _expand(req_str(paths, "qsolog_adi", "paths"), base=log_dir)
+    wsjtx_dir = _expand(req_str(paths, "wsjtx_dir", "paths"), base=log_dir)
+    wsjtx_live_adi = _expand(req_str(paths, "wsjtx_live_adi", "paths"))
+    qsolog_bin = _resolve_bin(req_str(paths, "qsolog_bin", "paths"))
+
+    raw_ignore = paths.get("ignore_dirs", [".git", ".backups", "__pycache__", "legacy"])
+    if not isinstance(raw_ignore, list) or not all(isinstance(x, str) for x in raw_ignore):
+        raise ValueError(f"{cfg_file}: [paths].ignore_dirs 必须为字符串列表")
+    ignore_dirs = frozenset(raw_ignore)
+
+    backups = data.get("backups") or {}
+    raw_backup_dir = backups.get("dir", "")
+    backup_dir = _expand(raw_backup_dir, base=log_dir) if raw_backup_dir else None
+    raw_backup_files = backups.get("files") or {}
+    if not isinstance(raw_backup_files, dict):
+        raise ValueError(f"{cfg_file}: [backups.files] 必须为映射表")
+    backup_files = {
+        str(name): _expand(str(src))
+        for name, src in raw_backup_files.items()
+        if str(src).strip()
+    }
+
+    lotw = data.get("lotw") or {}
+    lotw_action = str(lotw.get("action", "compliant")).strip() or "compliant"
+    raw_verify = str(lotw.get("verify", "")).strip()
+    lotw_verify = raw_verify or None
+
+    return HamConfig(
+        config_path=cfg_file,
+        log_dir=log_dir,
+        merged_adi=merged_adi,
+        qsolog_adi=qsolog_adi,
+        wsjtx_dir=wsjtx_dir,
+        wsjtx_live_adi=wsjtx_live_adi,
+        qsolog_bin=qsolog_bin,
+        ignore_dirs=ignore_dirs,
+        backup_dir=backup_dir,
+        backup_files=backup_files,
+        lotw_action=lotw_action,
+        lotw_verify=lotw_verify,
+    )
+
+
+def discover_adi_files(
+    directory: Path,
+    *,
+    ignore_dirs: frozenset[str],
+    exclude_output: Path | None = None,
+) -> list[Path]:
+    """Find all .adi files under directory, skipping configured ignore_dirs and output file."""
     excl = exclude_output.resolve() if exclude_output else None
     result: list[Path] = []
     for p in sorted(directory.rglob("*.adi")):
@@ -59,21 +156,14 @@ def discover_adi_files(directory: Path, exclude_output: Path | None = None) -> l
         if excl is not None and p.resolve() == excl:
             continue
         rel_parts = p.relative_to(directory).parts
-        if any(part in IGNORED_DIRS for part in rel_parts[:-1]):
+        if any(part in ignore_dirs for part in rel_parts[:-1]):
             continue
         result.append(p)
     return result
 
 
 def sync_wsjtx_lossless(live_path: Path, wsjtx_dir: Path) -> tuple[int, int]:
-    """Sync live wsjtx_log.adi into wsjtx/current.adi without ever losing rotated QSOs.
-
-    If previous current.adi contains any QSOs no longer present in live_path
-    (e.g. after clearing/rotating WSJT-X's log), those QSOs are automatically
-    preserved into wsjtx/archive.adi before updating current.adi.
-
-    Returns (live_count, archived_newly_added).
-    """
+    """Sync live wsjtx_log.adi into wsjtx_dir/current.adi without ever losing rotated QSOs."""
     if not live_path.is_file():
         raise FileNotFoundError(f"WSJT-X live log not found: {live_path}")
 
@@ -100,22 +190,54 @@ def sync_wsjtx_lossless(live_path: Path, wsjtx_dir: Path) -> tuple[int, int]:
             merged_archive, _, _ = adif.merge_records([existing_archive, missing_from_live])
             archived_added = len(merged_archive) - before
             if archived_added > 0 or not archive_path.is_file():
-                adif.write_adi_file(archive_path, merged_archive, header=adif.make_header("HAMLOG-ARCHIVE"))
+                adif.write_adi_file(
+                    archive_path, merged_archive, header=adif.make_header("HAMLOG-ARCHIVE")
+                )
 
     shutil.copy2(live_path, current_path)
     return len(live_recs), archived_added
 
 
-def cmd_merge(args: argparse.Namespace) -> int:
-    directory = Path(args.directory).resolve() if args.directory else Path(args.dir).resolve()
-    if args.output:
-        out_p = Path(args.output)
-        output = (directory / out_p) if not out_p.is_absolute() else out_p
-    else:
-        output = directory / "merged_all.adi"
-    output = output.resolve()
+def _mark_exists(p: Path) -> str:
+    return "OK" if p.exists() else "MISSING"
 
-    files = discover_adi_files(directory, exclude_output=output)
+
+def cmd_init_config(args: argparse.Namespace) -> int:
+    dest = Path(args.config).expanduser().resolve()
+    if dest.exists() and not args.force:
+        print(f"配置文件已存在: {dest} (如需覆盖请加 --force)", file=sys.stderr)
+        return 1
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(EXAMPLE_CONFIG_PATH, dest)
+    print(f"已生成配置文件: {dest}")
+    return 0
+
+
+def cmd_config(args: argparse.Namespace, cfg: HamConfig) -> int:
+    qsolog_found = shutil.which(cfg.qsolog_bin) or (
+        cfg.qsolog_bin if Path(cfg.qsolog_bin).is_file() else None
+    )
+    print(f"config_file    : {cfg.config_path}")
+    print(f"log_dir        : {cfg.log_dir} [{_mark_exists(cfg.log_dir)}]")
+    print(f"merged_adi     : {cfg.merged_adi} [{_mark_exists(cfg.merged_adi)}]")
+    print(f"qsolog_adi     : {cfg.qsolog_adi} [{_mark_exists(cfg.qsolog_adi)}]")
+    print(f"wsjtx_dir      : {cfg.wsjtx_dir} [{_mark_exists(cfg.wsjtx_dir)}]")
+    print(f"wsjtx_live_adi : {cfg.wsjtx_live_adi} [{_mark_exists(cfg.wsjtx_live_adi)}]")
+    print(f"qsolog_bin     : {cfg.qsolog_bin} [{'OK -> ' + qsolog_found if qsolog_found else 'MISSING'}]")
+    print(f"ignore_dirs    : {', '.join(sorted(cfg.ignore_dirs))}")
+    print(f"lotw.action    : {cfg.lotw_action}")
+    print(f"lotw.verify    : {cfg.lotw_verify or '(unset)'}")
+    if cfg.backup_dir and cfg.backup_files:
+        print(f"backups.dir    : {cfg.backup_dir} [{_mark_exists(cfg.backup_dir)}]")
+        for name, src in sorted(cfg.backup_files.items()):
+            print(f"  backup {name:<14} <- {src} [{_mark_exists(src)}]")
+    else:
+        print("backups        : (disabled)")
+    return 0
+
+
+def _run_merge(directory: Path, output: Path, ignore_dirs: frozenset[str]) -> int:
+    files = discover_adi_files(directory, ignore_dirs=ignore_dirs, exclude_output=output)
     record_lists: list[list[adif.Record]] = []
     anomalies: list[str] = []
     for f in files:
@@ -126,7 +248,7 @@ def cmd_merge(args: argparse.Namespace) -> int:
     records, total, dups = adif.merge_records(record_lists, sort=True)
     adif.write_adi_file(output, records, header=adif.make_header("HAMLOG"), strip_date_type=True)
 
-    print(f"处理文件 {len(files)} 个:")
+    print(f"处理文件 {len(files)} 个 (根目录: {directory}):")
     for f in files:
         print(f"  {f.relative_to(directory)}")
     print(f"解析记录: {total}")
@@ -143,65 +265,83 @@ def cmd_merge(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_sync(args: argparse.Namespace) -> int:
-    log_dir = Path(args.dir).resolve()
-    if not log_dir.is_dir():
-        print(f"错误: 日志目录不存在: {log_dir}", file=sys.stderr)
+def cmd_merge(args: argparse.Namespace, cfg: HamConfig) -> int:
+    directory = Path(args.directory).expanduser().resolve() if args.directory else cfg.log_dir
+    if args.output:
+        out_p = Path(args.output).expanduser()
+        output = (directory / out_p).resolve() if not out_p.is_absolute() else out_p.resolve()
+    elif args.directory:
+        output = (directory / "merged_all.adi").resolve()
+    else:
+        output = cfg.merged_adi
+    print(f"[config] {cfg.config_path}")
+    return _run_merge(directory, output, cfg.ignore_dirs)
+
+
+def cmd_sync(args: argparse.Namespace, cfg: HamConfig) -> int:
+    print(f"[config] {cfg.config_path}")
+    if not cfg.log_dir.is_dir():
+        print(f"错误: 日志目录不存在: {cfg.log_dir}", file=sys.stderr)
         return 1
 
     # 1. Export qsolog
     if not args.no_qsolog:
-        qsolog_bin = _find_qsolog_bin()
+        qsolog_bin = shutil.which(cfg.qsolog_bin) or (
+            cfg.qsolog_bin if Path(cfg.qsolog_bin).is_file() else None
+        )
         if qsolog_bin is None:
-            print("警告: 找不到 qsolog 可执行文件，跳过导出 qsolog.adi", file=sys.stderr)
+            print(f"警告: 找不到 qsolog ({cfg.qsolog_bin})，跳过导出", file=sys.stderr)
         else:
-            qsolog_out = log_dir / "qsolog.adi"
-            print(f"[1/4] 导出 qsolog -> {qsolog_out.name}")
-            subprocess.run([qsolog_bin, "--export-adi", str(qsolog_out)], check=True)
+            print(f"[1/4] 导出 qsolog: {qsolog_bin} -> {cfg.qsolog_adi}")
+            subprocess.run([qsolog_bin, "--export-adi", str(cfg.qsolog_adi)], check=True)
     else:
         print("[1/4] 跳过 qsolog 导出 (--no-qsolog)")
 
-    # 2. Backup live SQLite DBs into .backups/ (gitignored, ignored by merge)
-    backup_dir = log_dir / ".backups"
-    backup_dir.mkdir(exist_ok=True)
-    backed = []
-    for src, name in (
-        (DEFAULT_QSOLOG_DB, "qsolog.db"),
-        (DEFAULT_NOT1MM_DB, "not1mm-ham.db"),
-    ):
-        if src.is_file():
-            shutil.copy2(src, backup_dir / name)
-            backed.append(name)
-    if backed:
-        print(f"[2/4] 备份数据库 -> .backups/ ({', '.join(backed)})")
+    # 2. Backup configured SQLite DBs
+    if cfg.backup_dir and cfg.backup_files and not args.no_backup:
+        cfg.backup_dir.mkdir(parents=True, exist_ok=True)
+        backed = []
+        for name, src in sorted(cfg.backup_files.items()):
+            if src.is_file():
+                dst = cfg.backup_dir / name
+                shutil.copy2(src, dst)
+                backed.append(f"{src} -> {dst}")
+            else:
+                print(f"  [跳过] 源数据库不存在: {src}", file=sys.stderr)
+        print(f"[2/4] 数据库备份 ({len(backed)} 个):")
+        for line in backed:
+            print(f"  {line}")
     else:
-        print("[2/4] 未找到本地 SQLite 数据库，跳过备份")
+        print("[2/4] 跳过数据库备份")
 
     # 3. Lossless WSJT-X sync
     if not args.no_wsjtx:
-        live_wsjtx = Path(args.wsjtx_live)
+        live_wsjtx = (
+            Path(args.wsjtx_live).expanduser().resolve()
+            if args.wsjtx_live
+            else cfg.wsjtx_live_adi
+        )
         if live_wsjtx.is_file():
-            live_n, arch_added = sync_wsjtx_lossless(live_wsjtx, log_dir / "wsjtx")
-            msg = f"[3/4] 同步 WSJT-X -> wsjtx/current.adi ({live_n} 条)"
+            live_n, arch_added = sync_wsjtx_lossless(live_wsjtx, cfg.wsjtx_dir)
+            msg = f"[3/4] 同步 WSJT-X: {live_wsjtx} -> {cfg.wsjtx_dir / 'current.adi'} ({live_n} 条)"
             if arch_added:
-                msg += f"，并自动归档 {arch_added} 条历史记录至 wsjtx/archive.adi"
+                msg += f"，并归档 {arch_added} 条历史记录 -> {cfg.wsjtx_dir / 'archive.adi'}"
             print(msg)
         else:
             print(f"[3/4] 警告: 未找到 {live_wsjtx}，跳过 WSJT-X 同步", file=sys.stderr)
     else:
         print("[3/4] 跳过 WSJT-X 同步 (--no-wsjtx)")
 
-    # 4. Merge everything -> merged_all.adi
-    print("[4/4] 合并全部 ADIF -> merged_all.adi")
-    merge_ns = argparse.Namespace(dir=str(log_dir), directory=str(log_dir), output=None)
-    rc = cmd_merge(merge_ns)
+    # 4. Merge everything
+    print(f"[4/4] 合并全部 ADIF -> {cfg.merged_adi}")
+    rc = _run_merge(cfg.log_dir, cfg.merged_adi, cfg.ignore_dirs)
     if rc != 0:
         return rc
 
-    # 5. Git status / optional auto-commit if log_dir is a git repo
-    if (log_dir / ".git").exists():
+    # 5. Git status / optional auto-commit
+    if (cfg.log_dir / ".git").exists():
         st = subprocess.run(
-            ["git", "-C", str(log_dir), "status", "-s"],
+            ["git", "-C", str(cfg.log_dir), "status", "-s"],
             capture_output=True,
             text=True,
         ).stdout.strip()
@@ -210,11 +350,18 @@ def cmd_sync(args: argparse.Namespace) -> int:
             for line in st.splitlines():
                 print(f"  {line}")
             if args.commit:
-                _, recs, _ = adif.parse_adi_file(log_dir / "merged_all.adi")
+                _, recs, _ = adif.parse_adi_file(cfg.merged_adi)
                 stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
-                subprocess.run(["git", "-C", str(log_dir), "add", "-A"], check=True)
+                subprocess.run(["git", "-C", str(cfg.log_dir), "add", "-A"], check=True)
                 subprocess.run(
-                    ["git", "-C", str(log_dir), "commit", "-m", f"log: sync {stamp} ({len(recs)} QSOs)"],
+                    [
+                        "git",
+                        "-C",
+                        str(cfg.log_dir),
+                        "commit",
+                        "-m",
+                        f"log: sync {stamp} ({len(recs)} QSOs)",
+                    ],
                     check=True,
                 )
         else:
@@ -222,8 +369,11 @@ def cmd_sync(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_lotw(args: argparse.Namespace) -> int:
-    adi_path = Path(args.adi) if args.adi else Path(args.dir) / "merged_all.adi"
+def cmd_lotw(args: argparse.Namespace, cfg: HamConfig) -> int:
+    adi_path = Path(args.adi).expanduser().resolve() if args.adi else cfg.merged_adi
+    action = args.action or cfg.lotw_action
+    verify = args.verify if args.verify is not None else cfg.lotw_verify
+
     if not adi_path.is_file():
         print(f"错误: 文件不存在: {adi_path}", file=sys.stderr)
         return 1
@@ -244,6 +394,7 @@ def cmd_lotw(args: argparse.Namespace) -> int:
         key = grid.decode("utf-8", "replace").upper()
         grouped.setdefault(key, []).append(rec)
 
+    print(f"配置: {cfg.config_path}")
     print(f"文件: {adi_path}")
     print(f"解析记录: {len(records)} 条")
     print("将按以下台站地址(网格大写)上传:")
@@ -251,7 +402,7 @@ def cmd_lotw(args: argparse.Namespace) -> int:
         print(f"  {key}: {len(grouped[key])} 条")
     if no_grid:
         print(f"  无 MY_GRIDSQUARE(跳过): {no_grid} 条")
-    flags = "-a " + args.action + (" -f " + args.verify if args.verify else "")
+    flags = "-a " + action + (" -f " + verify if verify else "")
     print(f"  tqsl 参数: {flags}\n")
 
     if not grouped:
@@ -283,11 +434,13 @@ def cmd_lotw(args: argparse.Namespace) -> int:
         if tmpdir is None:
             tmpdir = Path(tempfile.mkdtemp(prefix="hamlog-lotw-"))
         out = tmpdir / f"{key}.adi"
-        adif.write_adi_file(out, recs, header=header or adif.make_header("HAMLOG"), strip_date_type=False)
+        adif.write_adi_file(
+            out, recs, header=header or adif.make_header("HAMLOG"), strip_date_type=False
+        )
 
-        cmd = ["tqsl", "-d", "-u", "-a", args.action]
-        if args.verify:
-            cmd += ["-f", args.verify]
+        cmd = ["tqsl", "-d", "-u", "-a", action]
+        if verify:
+            cmd += ["-f", verify]
         cmd += ["-x", "-l", key, str(out)]
         print(f"[上传] {key}: {len(recs)} 条 -> {out}", flush=True)
         rc = subprocess.run(cmd).returncode
@@ -316,8 +469,8 @@ def cmd_lotw(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_grids(args: argparse.Namespace) -> int:
-    adi_path = Path(args.adi) if args.adi else Path(args.dir) / "merged_all.adi"
+def cmd_grids(args: argparse.Namespace, cfg: HamConfig) -> int:
+    adi_path = Path(args.adi).expanduser().resolve() if args.adi else cfg.merged_adi
     if not adi_path.is_file():
         print(f"错误: 文件不存在: {adi_path}", file=sys.stderr)
         return 1
@@ -336,6 +489,7 @@ def cmd_grids(args: argparse.Namespace) -> int:
         inner = groups.setdefault(key, {})
         inner[spelling] = inner.get(spelling, 0) + 1
 
+    print(f"配置: {cfg.config_path}")
     print(f"文件: {adi_path}")
     print(f"解析记录: {len(records)} 条")
 
@@ -363,14 +517,12 @@ def cmd_grids(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_status(args: argparse.Namespace) -> int:
-    log_dir = Path(args.dir).resolve()
-    merged = log_dir / "merged_all.adi"
-    if not merged.is_file():
-        print(f"未找到 {merged}，请先运行 `hamlog sync`。", file=sys.stderr)
+def cmd_status(args: argparse.Namespace, cfg: HamConfig) -> int:
+    if not cfg.merged_adi.is_file():
+        print(f"未找到 {cfg.merged_adi}，请先运行 `hamlog sync`。", file=sys.stderr)
         return 1
 
-    _, records, anoms = adif.parse_adi_file(merged)
+    _, records, anoms = adif.parse_adi_file(cfg.merged_adi)
     modes = Counter(
         (adif.field_value(r, b"MODE").decode("utf-8", "replace").strip().upper() or "UNKNOWN")
         for r in records
@@ -385,7 +537,9 @@ def cmd_status(args: argparse.Namespace) -> int:
         if adif.field_value(r, b"CALL").strip()
     }
 
-    print(f"日志目录: {log_dir}")
+    print(f"配置文件: {cfg.config_path}")
+    print(f"日志目录: {cfg.log_dir}")
+    print(f"总表文件: {cfg.merged_adi}")
     print(f"总 QSO:   {len(records)} 条 (独立呼号 {len(calls)} 个)")
     if anoms:
         print(f"解析异常: {len(anoms)} 处")
@@ -397,58 +551,89 @@ def cmd_status(args: argparse.Namespace) -> int:
         for rec in records[-5:]:
             print(f"  {adif.readable_record(rec)}")
 
-    if (log_dir / ".git").exists():
+    if (cfg.log_dir / ".git").exists():
         st = subprocess.run(
-            ["git", "-C", str(log_dir), "status", "-sb"],
+            ["git", "-C", str(cfg.log_dir), "status", "-sb"],
             capture_output=True,
             text=True,
         ).stdout.strip()
-        print(f"\nGit 状态:\n  " + "\n  ".join(st.splitlines()))
+        print("\nGit 状态:\n  " + "\n  ".join(st.splitlines()))
+    return 0
+
+
+def cmd_adimark(args: argparse.Namespace, cfg: HamConfig) -> int:
+    target = Path(args.adi).expanduser().resolve() if args.adi else cfg.merged_adi
+    qsolog_bin = shutil.which(cfg.qsolog_bin) or (
+        cfg.qsolog_bin if Path(cfg.qsolog_bin).is_file() else None
+    )
+    if qsolog_bin is None:
+        print(f"错误: 找不到 qsolog ({cfg.qsolog_bin})", file=sys.stderr)
+        return 1
+    cmd = [qsolog_bin, "--adimark", str(target)]
+    print(f"[adimark] {' '.join(cmd)}")
+    os.execv(qsolog_bin, cmd)
     return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="hamlog",
-        description="Unified ADIF log management CLI (sync / merge / lotw / grids / status)",
+        description="Config-driven ADIF log management CLI (reads ~/.config/bczhc/ham.toml)",
+    )
+    parser.add_argument(
+        "--config",
+        default=str(DEFAULT_CONFIG_PATH),
+        help=f"Path to ham.toml (default: {DEFAULT_CONFIG_PATH}, or $HAM_CONFIG)",
     )
     parser.add_argument(
         "--dir",
-        default=str(DEFAULT_LOG_DIR),
-        help=f"Log root directory (default: {DEFAULT_LOG_DIR}, or $HAMLOG_DIR)",
+        default=None,
+        help="Temporarily override [paths].log_dir from config",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_sync = sub.add_parser("sync", help="Export qsolog, sync WSJT-X, back up DBs, and rebuild merged_all.adi")
-    p_sync.add_argument("-c", "--commit", action="store_true", help="Auto-commit changes if log dir is a git repo")
-    p_sync.add_argument("--no-qsolog", action="store_true", help="Skip exporting qsolog.adi")
-    p_sync.add_argument("--no-wsjtx", action="store_true", help="Skip syncing live WSJT-X log")
-    p_sync.add_argument("--wsjtx-live", default=str(DEFAULT_WSJTX_LIVE), help="Path to live WSJT-X wsjtx_log.adi")
-    p_sync.set_defaults(func=cmd_sync)
+    p_init = sub.add_parser("init-config", help="Create starter ham.toml config file")
+    p_init.add_argument("-f", "--force", action="store_true", help="Overwrite existing config file")
+    p_init.set_defaults(func=cmd_init_config, needs_config=False)
+
+    p_cfg = sub.add_parser("config", help="Show active config file and all resolved paths")
+    p_cfg.set_defaults(func=cmd_config, needs_config=True)
+
+    p_sync = sub.add_parser("sync", help="Export qsolog, backup DBs, sync WSJT-X, and rebuild merged ADI")
+    p_sync.add_argument("-c", "--commit", action="store_true", help="Auto-commit changes if log_dir is a git repo")
+    p_sync.add_argument("--no-qsolog", action="store_true", help="Skip exporting qsolog_adi")
+    p_sync.add_argument("--no-backup", action="store_true", help="Skip SQLite DB backups")
+    p_sync.add_argument("--no-wsjtx", action="store_true", help="Skip syncing wsjtx_live_adi")
+    p_sync.add_argument("--wsjtx-live", default=None, help="Override [paths].wsjtx_live_adi")
+    p_sync.set_defaults(func=cmd_sync, needs_config=True)
 
     p_merge = sub.add_parser("merge", help="Recursively merge all .adi files in a directory")
-    p_merge.add_argument("directory", nargs="?", default=None, help="Directory to scan (default: --dir)")
-    p_merge.add_argument("output", nargs="?", default=None, help="Output ADI path (default: <dir>/merged_all.adi)")
-    p_merge.set_defaults(func=cmd_merge)
+    p_merge.add_argument("directory", nargs="?", default=None, help="Directory to scan (default: config log_dir)")
+    p_merge.add_argument("output", nargs="?", default=None, help="Output ADI path (default: config merged_adi)")
+    p_merge.set_defaults(func=cmd_merge, needs_config=True)
 
     p_lotw = sub.add_parser("lotw", help="Split ADI by MY_GRIDSQUARE and upload to LoTW via tqsl")
-    p_lotw.add_argument("adi", nargs="?", default=None, help="ADI file (default: <dir>/merged_all.adi)")
+    p_lotw.add_argument("adi", nargs="?", default=None, help="ADI file (default: config merged_adi)")
     p_lotw.add_argument(
-        "-a", "--action", choices=["abort", "all", "compliant", "ask"], default="compliant",
-        help="tqsl action for non-compliant/duplicate QSOs (default: compliant)",
+        "-a", "--action", choices=["abort", "all", "compliant", "ask"], default=None,
+        help="Override [lotw].action",
     )
     p_lotw.add_argument(
         "-f", "--verify", choices=["ignore", "report", "update"], default=None,
-        help="tqsl QTH verification mode",
+        help="Override [lotw].verify",
     )
-    p_lotw.set_defaults(func=cmd_lotw)
+    p_lotw.set_defaults(func=cmd_lotw, needs_config=True)
 
     p_grids = sub.add_parser("grids", help="Show MY_GRIDSQUARE stats and missing-grid QSOs")
-    p_grids.add_argument("adi", nargs="?", default=None, help="ADI file (default: <dir>/merged_all.adi)")
-    p_grids.set_defaults(func=cmd_grids)
+    p_grids.add_argument("adi", nargs="?", default=None, help="ADI file (default: config merged_adi)")
+    p_grids.set_defaults(func=cmd_grids, needs_config=True)
 
     p_status = sub.add_parser("status", help="Show summary stats and git status of the log repository")
-    p_status.set_defaults(func=cmd_status)
+    p_status.set_defaults(func=cmd_status, needs_config=True)
+
+    p_adimark = sub.add_parser("adimark", help="Launch qsolog --adimark on configured merged_adi (or FILE)")
+    p_adimark.add_argument("adi", nargs="?", default=None, help="ADI file (default: config merged_adi)")
+    p_adimark.set_defaults(func=cmd_adimark, needs_config=True)
 
     return parser
 
@@ -456,7 +641,14 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     ns = parser.parse_args(argv)
-    return ns.func(ns)
+    if not ns.needs_config:
+        return ns.func(ns)
+    try:
+        cfg = load_config(Path(ns.config), log_dir_override=ns.dir)
+    except (FileNotFoundError, ValueError, tomllib.TOMLDecodeError) as exc:
+        print(f"配置错误: {exc}", file=sys.stderr)
+        return 1
+    return ns.func(ns, cfg)
 
 
 if __name__ == "__main__":

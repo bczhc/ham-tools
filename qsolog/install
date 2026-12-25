@@ -1,3 +1,8 @@
 #!/bin/bash
+set -euo pipefail
 
-NO_STRIP=true npm run tauri build && cp src-tauri/target/release/bundle/appimage/qsolog_0.1.0_amd64.AppImage ~/bin/qsolog_0.1.0_amd64.AppImage && echo done
+NO_STRIP=true npm run tauri build
+appimage=$(ls -t src-tauri/target/release/bundle/appimage/qsolog_*.AppImage | head -n 1)
+cp -f "$appimage" "$HOME/bin/qsolog.AppImage"
+chmod +x "$HOME/bin/qsolog.AppImage"
+echo "Installed $appimage -> $HOME/bin/qsolog.AppImage"

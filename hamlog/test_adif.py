@@ -1,9 +1,10 @@
-"""Unit tests for hamlog ADIF parser and lossless WSJT-X sync."""
+"""Unit tests for hamlog ADIF parser, TOML config loader, and lossless WSJT-X sync."""
 
 from __future__ import annotations
 
 import importlib.machinery
 import importlib.util
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,6 +16,7 @@ _loader = importlib.machinery.SourceFileLoader("hamlog_cli", str(_HAMLOG_PATH))
 _spec = importlib.util.spec_from_loader("hamlog_cli", _loader)
 assert _spec is not None
 hamlog_cli = importlib.util.module_from_spec(_spec)
+sys.modules["hamlog_cli"] = hamlog_cli
 _loader.exec_module(hamlog_cli)
 
 
@@ -57,21 +59,52 @@ class AdifTests(unittest.TestCase):
             rec_old = b"<eoh>\n<call:6>JA1OLD <qso_date:8>20261201 <time_on:6>010000 <eor>\n"
             rec_new = b"<eoh>\n<call:6>JA1NEW <qso_date:8>20261202 <time_on:6>020000 <eor>\n"
 
-            # First sync with old record
             live.write_bytes(rec_old)
             n1, arch1 = hamlog_cli.sync_wsjtx_lossless(live, wsjtx_dir)
             self.assertEqual((n1, arch1), (1, 0))
 
-            # Simulate user clearing WSJT-X log and logging a new QSO
             live.write_bytes(rec_new)
             n2, arch2 = hamlog_cli.sync_wsjtx_lossless(live, wsjtx_dir)
             self.assertEqual((n2, arch2), (1, 1))
 
-            # Verify old QSO was preserved in archive.adi and new is in current.adi
             _, arch_recs, _ = adif.parse_adi_file(wsjtx_dir / "archive.adi")
             _, curr_recs, _ = adif.parse_adi_file(wsjtx_dir / "current.adi")
             self.assertEqual(adif.field_value(arch_recs[0], b"CALL"), b"JA1OLD")
             self.assertEqual(adif.field_value(curr_recs[0], b"CALL"), b"JA1NEW")
+
+    def test_load_toml_config(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg_path = root / "ham.toml"
+            cfg_path.write_text(
+                f"""
+[paths]
+log_dir = "{root}/logs"
+merged_adi = "all.adi"
+qsolog_adi = "qsolog.adi"
+wsjtx_dir = "wsjtx"
+wsjtx_live_adi = "{root}/live.adi"
+qsolog_bin = "/usr/bin/true"
+ignore_dirs = [".git", "legacy"]
+
+[backups]
+dir = "bak"
+
+[backups.files]
+"a.db" = "{root}/src.db"
+
+[lotw]
+action = "all"
+verify = "report"
+""",
+                encoding="utf-8",
+            )
+            cfg = hamlog_cli.load_config(cfg_path)
+            self.assertEqual(cfg.log_dir, (root / "logs").resolve())
+            self.assertEqual(cfg.merged_adi, (root / "logs" / "all.adi").resolve())
+            self.assertEqual(cfg.backup_dir, (root / "logs" / "bak").resolve())
+            self.assertEqual(cfg.lotw_action, "all")
+            self.assertEqual(cfg.lotw_verify, "report")
 
 
 if __name__ == "__main__":

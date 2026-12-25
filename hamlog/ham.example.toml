@@ -1,0 +1,40 @@
+# Unified Amateur Radio Workflow Configuration Template
+# Copy to ~/.config/bczhc/ham.toml (or run `hamlog init-config`) and edit to taste.
+# Override at runtime with: `hamlog --config <path> ...` or `$HAM_CONFIG`.
+
+[paths]
+# Root directory of your ADIF logs (contests/, pota/, wsjtx/, etc.)
+log_dir = "~/Documents/业余无线电/日志"
+
+# Merged master ADIF file (relative to log_dir, or absolute path)
+merged_adi = "merged_all.adi"
+
+# Daily qsolog ADIF export path (relative to log_dir, or absolute path)
+qsolog_adi = "qsolog.adi"
+
+# WSJT-X archive/current subdirectory (relative to log_dir, or absolute path)
+wsjtx_dir = "wsjtx"
+
+# Live WSJT-X ADIF log written by WSJT-X itself
+wsjtx_live_adi = "~/.local/share/WSJT-X/wsjtx_log.adi"
+
+# Executable for qsolog (used by `hamlog sync` and `hamlog adimark`)
+qsolog_bin = "~/bin/qsolog"
+
+# Directories ignored during recursive ADIF merge
+ignore_dirs = [".git", ".backups", "__pycache__", "legacy"]
+
+[backups]
+# Optional SQLite database backups copied during `hamlog sync`.
+# Set `files = {}` to disable DB backup completely.
+dir = "~/Documents/业余无线电/日志/.backups"
+
+[backups.files]
+"qsolog.db" = "~/.config/bczhc/qsolog/log.db"
+"not1mm-ham.db" = "~/.local/share/not1mm/ham.db"
+
+[lotw]
+# Default tqsl action: abort | all | compliant | ask
+action = "compliant"
+# Optional QTH verification: "" (unset) | ignore | report | update
+verify = ""
