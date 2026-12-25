@@ -41,6 +41,128 @@ DEFAULT_CONFIG_PATH = Path(
 EXAMPLE_CONFIG_PATH = _SCRIPT_DIR / "hamlog.example.toml"
 
 
+class Style:
+    """Minimal ANSI colorizer respecting TTY, NO_COLOR, CLICOLOR_FORCE, and --color."""
+
+    def __init__(self, enabled: bool) -> None:
+        self.enabled = enabled
+
+    @classmethod
+    def for_stream(cls, stream, mode: str = "auto") -> Style:
+        if mode == "always":
+            return cls(True)
+        if mode == "never":
+            return cls(False)
+        if os.environ.get("NO_COLOR") is not None:
+            return cls(False)
+        force = os.environ.get("CLICOLOR_FORCE", "")
+        if force and force != "0":
+            return cls(True)
+        return cls(bool(getattr(stream, "isatty", lambda: False)()))
+
+    def _w(self, code: str, text: object) -> str:
+        s = str(text)
+        return f"\x1b[{code}m{s}\x1b[0m" if self.enabled else s
+
+    def bold(self, text: object) -> str:
+        return self._w("1", text)
+
+    def dim(self, text: object) -> str:
+        return self._w("2", text)
+
+    def red(self, text: object) -> str:
+        return self._w("31", text)
+
+    def bold_red(self, text: object) -> str:
+        return self._w("1;31", text)
+
+    def green(self, text: object) -> str:
+        return self._w("32", text)
+
+    def bold_green(self, text: object) -> str:
+        return self._w("1;32", text)
+
+    def yellow(self, text: object) -> str:
+        return self._w("33", text)
+
+    def bold_yellow(self, text: object) -> str:
+        return self._w("1;33", text)
+
+    def blue(self, text: object) -> str:
+        return self._w("34", text)
+
+    def magenta(self, text: object) -> str:
+        return self._w("35", text)
+
+    def cyan(self, text: object) -> str:
+        return self._w("36", text)
+
+    def bold_cyan(self, text: object) -> str:
+        return self._w("1;36", text)
+
+
+OUT = Style(False)
+ERR = Style(False)
+
+
+def _init_styles(mode: str) -> None:
+    global OUT, ERR
+    OUT = Style.for_stream(sys.stdout, mode)
+    ERR = Style.for_stream(sys.stderr, mode)
+
+
+def _fmt_qso_line(fields: adif.Record) -> str:
+    """Colorized one-line QSO summary."""
+    def get(name: bytes) -> str:
+        return adif.field_value(fields, name).decode("utf-8", "replace").strip()
+
+    date = get(b"QSO_DATE")
+    qtime = get(b"TIME_ON")
+    call = get(b"CALL")
+    mode = get(b"MODE")
+    band = get(b"BAND")
+    freq = get(b"FREQ")
+    comment = " ".join((get(b"COMMENT") or get(b"NOTES")).split())
+
+    stamp = ""
+    if len(date) >= 8:
+        stamp = f"{date[:4]}-{date[4:6]}-{date[6:8]}"
+    if qtime:
+        t = qtime
+        if len(t) >= 4:
+            t = f"{t[:2]}:{t[2:4]}" + (f":{t[4:6]}" if len(t) >= 6 else "")
+        stamp = f"{stamp} {t}".strip()
+
+    parts: list[str] = []
+    if stamp:
+        parts.append(OUT.dim(stamp))
+    if call:
+        parts.append(OUT.bold_cyan(f"{call:<10}"))
+    if mode:
+        parts.append(OUT.magenta(f"{mode:<4}"))
+    if band:
+        parts.append(OUT.yellow(f"{band:<4}"))
+    if freq:
+        parts.append(OUT.green(freq))
+    if comment:
+        parts.append(comment)
+    return "  ".join(parts)
+
+
+def _fmt_git_status_line(line: str) -> str:
+    if line.startswith("##"):
+        return OUT.bold_cyan(line)
+    if len(line) >= 3:
+        code, rest = line[:2], line[2:]
+        if "D" in code:
+            return OUT.red(code) + rest
+        if "A" in code or "?" in code:
+            return OUT.green(code) + rest
+        if "M" in code or "R" in code:
+            return OUT.yellow(code) + rest
+    return line
+
+
 @dataclasses.dataclass(frozen=True)
 class HamConfig:
     config_path: Path
@@ -170,9 +292,9 @@ def sync_wsjtx_lossless(live_path: Path, wsjtx_dir: Path) -> tuple[int, int]:
 
     _, live_recs, live_anoms = adif.parse_adi_file(live_path)
     if live_anoms:
-        print(f"⚠ WSJT-X live log 解析提示 ({len(live_anoms)}):", file=sys.stderr)
+        print(ERR.bold_yellow(f"⚠ WSJT-X live log 解析提示 ({len(live_anoms)}):"), file=sys.stderr)
         for a in live_anoms:
-            print(f"  {a}", file=sys.stderr)
+            print(ERR.yellow(f"  {a}"), file=sys.stderr)
     live_keys = {adif.canonical_key(r) for r in live_recs}
 
     archived_added = 0
@@ -195,18 +317,18 @@ def sync_wsjtx_lossless(live_path: Path, wsjtx_dir: Path) -> tuple[int, int]:
     return len(live_recs), archived_added
 
 
-def _mark_exists(p: Path) -> str:
-    return "OK" if p.exists() else "MISSING"
+def _badge_exists(p: Path) -> str:
+    return OUT.green("[OK]") if p.exists() else OUT.bold_red("[MISSING]")
 
 
 def cmd_init_config(args: argparse.Namespace) -> int:
     dest = Path(args.config).expanduser().resolve()
     if dest.exists() and not args.force:
-        print(f"配置文件已存在: {dest} (如需覆盖请加 --force)", file=sys.stderr)
+        print(ERR.bold_red(f"配置文件已存在: {dest} (如需覆盖请加 --force)"), file=sys.stderr)
         return 1
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(EXAMPLE_CONFIG_PATH, dest)
-    print(f"已生成配置文件: {dest}")
+    print(f"{OUT.bold_green('✓')} 已生成配置文件: {OUT.cyan(dest)}")
     return 0
 
 
@@ -214,21 +336,31 @@ def cmd_config(args: argparse.Namespace, cfg: HamConfig) -> int:
     qsolog_found = shutil.which(cfg.qsolog_bin) or (
         cfg.qsolog_bin if Path(cfg.qsolog_bin).is_file() else None
     )
-    print(f"config_file    : {cfg.config_path}")
-    print(f"log_dir        : {cfg.log_dir} [{_mark_exists(cfg.log_dir)}]")
-    print(f"merged_adi     : {cfg.merged_adi} [{_mark_exists(cfg.merged_adi)}]")
-    print(f"wsjtx_dir      : {cfg.wsjtx_dir} [{_mark_exists(cfg.wsjtx_dir)}]")
-    print(f"wsjtx_live_adi : {cfg.wsjtx_live_adi} [{_mark_exists(cfg.wsjtx_live_adi)}]")
-    print(f"qsolog_bin     : {cfg.qsolog_bin} [{'OK -> ' + qsolog_found if qsolog_found else 'MISSING'}]")
-    print(f"ignore_dirs    : {', '.join(sorted(cfg.ignore_dirs))}")
-    print(f"lotw.action    : {cfg.lotw_action}")
-    print(f"lotw.verify    : {cfg.lotw_verify or '(unset)'}")
+    qsolog_badge = (
+        OUT.green(f"[OK -> {qsolog_found}]") if qsolog_found else OUT.bold_red("[MISSING]")
+    )
+
+    def row(key: str, val: str) -> None:
+        print(f"{OUT.bold_cyan(f'{key:<15}')}: {val}")
+
+    row("config_file", OUT.bold(cfg.config_path))
+    row("log_dir", f"{OUT.cyan(cfg.log_dir)} {_badge_exists(cfg.log_dir)}")
+    row("merged_adi", f"{OUT.cyan(cfg.merged_adi)} {_badge_exists(cfg.merged_adi)}")
+    row("wsjtx_dir", f"{OUT.cyan(cfg.wsjtx_dir)} {_badge_exists(cfg.wsjtx_dir)}")
+    row("wsjtx_live_adi", f"{OUT.cyan(cfg.wsjtx_live_adi)} {_badge_exists(cfg.wsjtx_live_adi)}")
+    row("qsolog_bin", f"{OUT.cyan(cfg.qsolog_bin)} {qsolog_badge}")
+    row("ignore_dirs", OUT.dim(", ".join(sorted(cfg.ignore_dirs))))
+    row("lotw.action", OUT.yellow(cfg.lotw_action))
+    row("lotw.verify", OUT.yellow(cfg.lotw_verify) if cfg.lotw_verify else OUT.dim("(unset)"))
     if cfg.backup_dir and cfg.backup_files:
-        print(f"backups.dir    : {cfg.backup_dir} [{_mark_exists(cfg.backup_dir)}]")
+        row("backups.dir", f"{OUT.cyan(cfg.backup_dir)} {_badge_exists(cfg.backup_dir)}")
         for name, src in sorted(cfg.backup_files.items()):
-            print(f"  backup {name:<14} <- {src} [{_mark_exists(src)}]")
+            print(
+                f"  {OUT.dim('backup')} {OUT.bold(f'{name:<14}')} "
+                f"{OUT.dim('<-')} {OUT.cyan(src)} {_badge_exists(src)}"
+            )
     else:
-        print("backups        : (disabled)")
+        row("backups", OUT.dim("(disabled)"))
     return 0
 
 
@@ -258,20 +390,22 @@ def _run_merge(
     records, total, dups = adif.merge_records(record_lists, sort=True)
     adif.write_adi_file(output, records, header=adif.make_header("HAMLOG"), strip_date_type=True)
 
-    print(f"处理来源 {len(labels)} 个 (根目录: {directory}):")
+    print(f"处理来源 {OUT.bold_yellow(len(labels))} 个 {OUT.dim(f'(根目录: {directory})')}:")
     for label in labels:
-        print(f"  {label}")
-    print(f"解析记录: {total}")
-    print(f"去重记录: {dups}")
-    print(f"写入记录: {len(records)} (已按日期时间排序)")
-    print(f"输出文件: {output}")
+        print(f"  {OUT.dim('·')} {OUT.cyan(label) if not label.startswith('(') else OUT.magenta(label)}")
+    print(
+        f"解析记录: {OUT.bold(total)}  "
+        f"去重: {OUT.yellow(dups)}  "
+        f"写入: {OUT.bold_green(len(records))} {OUT.dim('(已按日期时间排序)')}"
+    )
+    print(f"输出文件: {OUT.cyan(output)}")
 
     if anomalies:
-        print(f"\n⚠ 发现 {len(anomalies)} 处无法解析/异常内容:")
+        print(OUT.bold_yellow(f"\n⚠ 发现 {len(anomalies)} 处无法解析/异常内容:"))
         for a in anomalies:
-            print(f"  {a}")
+            print(OUT.yellow(f"  {a}"))
     else:
-        print("\n未发现无法解析的异常内容。")
+        print(OUT.green("\n✓ 未发现无法解析的异常内容。"))
     return 0
 
 
@@ -284,32 +418,45 @@ def cmd_merge(args: argparse.Namespace, cfg: HamConfig) -> int:
         output = (directory / "merged_all.adi").resolve()
     else:
         output = cfg.merged_adi
-    print(f"[config] {cfg.config_path}")
+    print(f"{OUT.dim('[config]')} {OUT.dim(cfg.config_path)}")
     return _run_merge(directory, output, cfg.ignore_dirs)
 
 
 def cmd_sync(args: argparse.Namespace, cfg: HamConfig) -> int:
-    print(f"[config] {cfg.config_path}")
+    print(f"{OUT.dim('[config]')} {OUT.dim(cfg.config_path)}")
     if not cfg.log_dir.is_dir():
-        print(f"错误: 日志目录不存在: {cfg.log_dir}", file=sys.stderr)
+        print(ERR.bold_red(f"错误: 日志目录不存在: {cfg.log_dir}"), file=sys.stderr)
         return 1
 
-    # 1. Export qsolog to a temporary file (no leftover qsolog.adi in log_dir)
     with tempfile.TemporaryDirectory(prefix="hamlog-qsolog-") as tmpdir:
         extra_sources: list[tuple[str, Path]] = []
+        # 1. Export qsolog to temporary file
         if not args.no_qsolog:
             qsolog_bin = shutil.which(cfg.qsolog_bin) or (
                 cfg.qsolog_bin if Path(cfg.qsolog_bin).is_file() else None
             )
             if qsolog_bin is None:
-                print(f"警告: 找不到 qsolog ({cfg.qsolog_bin})，跳过导出", file=sys.stderr)
+                print(
+                    ERR.yellow(f"⚠ 找不到 qsolog ({cfg.qsolog_bin})，跳过导出"),
+                    file=sys.stderr,
+                )
             else:
                 tmp_qsolog = Path(tmpdir) / "qsolog.adi"
-                print(f"[1/4] 临时导出 qsolog: {qsolog_bin} -> {tmp_qsolog}")
-                subprocess.run([qsolog_bin, "--export-adi", str(tmp_qsolog)], check=True)
+                print(
+                    f"{OUT.bold_cyan('[1/4]')} 临时导出 qsolog: "
+                    f"{OUT.cyan(qsolog_bin)} {OUT.dim('->')} {OUT.dim(tmp_qsolog)}"
+                )
+                proc = subprocess.run(
+                    [qsolog_bin, "--export-adi", str(tmp_qsolog)],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                if proc.stdout.strip():
+                    print(f"      {OUT.green(proc.stdout.strip())}")
                 extra_sources.append(("(qsolog live export)", tmp_qsolog))
         else:
-            print("[1/4] 跳过 qsolog 导出 (--no-qsolog)")
+            print(f"{OUT.bold_cyan('[1/4]')} {OUT.dim('跳过 qsolog 导出 (--no-qsolog)')}")
 
         # 2. Backup configured SQLite DBs
         if cfg.backup_dir and cfg.backup_files and not args.no_backup:
@@ -319,14 +466,14 @@ def cmd_sync(args: argparse.Namespace, cfg: HamConfig) -> int:
                 if src.is_file():
                     dst = cfg.backup_dir / name
                     shutil.copy2(src, dst)
-                    backed.append(f"{src} -> {dst}")
+                    backed.append((src, dst))
                 else:
-                    print(f"  [跳过] 源数据库不存在: {src}", file=sys.stderr)
-            print(f"[2/4] 数据库备份 ({len(backed)} 个):")
-            for line in backed:
-                print(f"  {line}")
+                    print(ERR.yellow(f"  [跳过] 源数据库不存在: {src}"), file=sys.stderr)
+            print(f"{OUT.bold_cyan('[2/4]')} 数据库备份 ({OUT.bold_yellow(len(backed))} 个):")
+            for src, dst in backed:
+                print(f"      {OUT.dim(src)} {OUT.dim('->')} {OUT.cyan(dst)}")
         else:
-            print("[2/4] 跳过数据库备份")
+            print(f"{OUT.bold_cyan('[2/4]')} {OUT.dim('跳过数据库备份')}")
 
         # 3. Lossless WSJT-X sync
         if not args.no_wsjtx:
@@ -337,17 +484,27 @@ def cmd_sync(args: argparse.Namespace, cfg: HamConfig) -> int:
             )
             if live_wsjtx.is_file():
                 live_n, arch_added = sync_wsjtx_lossless(live_wsjtx, cfg.wsjtx_dir)
-                msg = f"[3/4] 同步 WSJT-X: {live_wsjtx} -> {cfg.wsjtx_dir / 'current.adi'} ({live_n} 条)"
+                msg = (
+                    f"{OUT.bold_cyan('[3/4]')} 同步 WSJT-X: "
+                    f"{OUT.dim(live_wsjtx)} {OUT.dim('->')} {OUT.cyan(cfg.wsjtx_dir / 'current.adi')} "
+                    f"({OUT.bold_yellow(live_n)} 条)"
+                )
                 if arch_added:
-                    msg += f"，并归档 {arch_added} 条历史记录 -> {cfg.wsjtx_dir / 'archive.adi'}"
+                    msg += (
+                        f"，并归档 {OUT.bold_green(arch_added)} 条历史记录 "
+                        f"{OUT.dim('->')} {OUT.cyan(cfg.wsjtx_dir / 'archive.adi')}"
+                    )
                 print(msg)
             else:
-                print(f"[3/4] 警告: 未找到 {live_wsjtx}，跳过 WSJT-X 同步", file=sys.stderr)
+                print(
+                    ERR.yellow(f"[3/4] ⚠ 未找到 {live_wsjtx}，跳过 WSJT-X 同步"),
+                    file=sys.stderr,
+                )
         else:
-            print("[3/4] 跳过 WSJT-X 同步 (--no-wsjtx)")
+            print(f"{OUT.bold_cyan('[3/4]')} {OUT.dim('跳过 WSJT-X 同步 (--no-wsjtx)')}")
 
         # 4. Merge everything
-        print(f"[4/4] 合并全部 ADIF -> {cfg.merged_adi}")
+        print(f"{OUT.bold_cyan('[4/4]')} 合并全部 ADIF {OUT.dim('->')} {OUT.cyan(cfg.merged_adi)}")
         rc = _run_merge(cfg.log_dir, cfg.merged_adi, cfg.ignore_dirs, extra_sources=extra_sources)
         if rc != 0:
             return rc
@@ -360,9 +517,9 @@ def cmd_sync(args: argparse.Namespace, cfg: HamConfig) -> int:
             text=True,
         ).stdout.strip()
         if st:
-            print("\n日志仓库变更:")
+            print(f"\n{OUT.bold_cyan('日志仓库变更:')}")
             for line in st.splitlines():
-                print(f"  {line}")
+                print(f"  {_fmt_git_status_line(line)}")
             if args.commit:
                 _, recs, _ = adif.parse_adi_file(cfg.merged_adi)
                 stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -378,8 +535,9 @@ def cmd_sync(args: argparse.Namespace, cfg: HamConfig) -> int:
                     ],
                     check=True,
                 )
+                print(OUT.bold_green("✓ 已自动提交至日志仓库。"))
         else:
-            print("\n日志仓库无新变更。")
+            print(OUT.dim("\n日志仓库无新变更。"))
     return 0
 
 
@@ -389,14 +547,14 @@ def cmd_lotw(args: argparse.Namespace, cfg: HamConfig) -> int:
     verify = args.verify if args.verify is not None else cfg.lotw_verify
 
     if not adi_path.is_file():
-        print(f"错误: 文件不存在: {adi_path}", file=sys.stderr)
+        print(ERR.bold_red(f"错误: 文件不存在: {adi_path}"), file=sys.stderr)
         return 1
 
     header, records, anoms = adif.parse_adi_file(adi_path)
     if anoms:
-        print(f"⚠ 解析提示 ({len(anoms)}):", file=sys.stderr)
+        print(ERR.bold_yellow(f"⚠ 解析提示 ({len(anoms)}):"), file=sys.stderr)
         for a in anoms:
-            print(f"  {a}", file=sys.stderr)
+            print(ERR.yellow(f"  {a}"), file=sys.stderr)
 
     grouped: dict[str, list[adif.Record]] = {}
     no_grid = 0
@@ -408,19 +566,19 @@ def cmd_lotw(args: argparse.Namespace, cfg: HamConfig) -> int:
         key = grid.decode("utf-8", "replace").upper()
         grouped.setdefault(key, []).append(rec)
 
-    print(f"配置: {cfg.config_path}")
-    print(f"文件: {adi_path}")
-    print(f"解析记录: {len(records)} 条")
-    print("将按以下台站地址(网格大写)上传:")
+    print(f"{OUT.dim('配置:')} {OUT.dim(cfg.config_path)}")
+    print(f"{OUT.dim('文件:')} {OUT.cyan(adi_path)}")
+    print(f"解析记录: {OUT.bold_yellow(len(records))} 条")
+    print(OUT.bold_cyan("将按以下台站地址(网格大写)上传:"))
     for key in sorted(grouped):
-        print(f"  {key}: {len(grouped[key])} 条")
+        print(f"  {OUT.bold_cyan(f'{key:<8}')} {OUT.bold_yellow(len(grouped[key]))} 条")
     if no_grid:
-        print(f"  无 MY_GRIDSQUARE(跳过): {no_grid} 条")
+        print(OUT.yellow(f"  无 MY_GRIDSQUARE(跳过): {no_grid} 条"))
     flags = "-a " + action + (" -f " + verify if verify else "")
-    print(f"  tqsl 参数: {flags}\n")
+    print(f"  {OUT.dim('tqsl 参数:')} {OUT.magenta(flags)}\n")
 
     if not grouped:
-        print("没有可上传的记录。")
+        print(OUT.yellow("没有可上传的记录。"))
         return 0
 
     tmpdir: Path | None = None
@@ -431,17 +589,21 @@ def cmd_lotw(args: argparse.Namespace, cfg: HamConfig) -> int:
     for idx, key in enumerate(keys):
         recs = grouped[key]
         try:
-            answer = input(f"是否上传 {key} ({len(recs)} 条)? [y/N/q]: ").strip().lower()
+            prompt = (
+                f"是否上传 {OUT.bold_cyan(key)} ({OUT.bold_yellow(len(recs))} 条)? "
+                f"{OUT.dim('[y/N/q]')}: "
+            )
+            answer = input(prompt).strip().lower()
         except EOFError:
             print()
             skipped.extend(keys[idx:])
             break
         if answer in ("q", "quit"):
-            print("已终止后续上传。")
+            print(OUT.yellow("已终止后续上传。"))
             skipped.extend(keys[idx:])
             break
         if answer not in ("y", "yes"):
-            print(f"[跳过] {key}")
+            print(OUT.dim(f"[跳过] {key}"))
             skipped.append(key)
             continue
 
@@ -456,37 +618,41 @@ def cmd_lotw(args: argparse.Namespace, cfg: HamConfig) -> int:
         if verify:
             cmd += ["-f", verify]
         cmd += ["-x", "-l", key, str(out)]
-        print(f"[上传] {key}: {len(recs)} 条 -> {out}", flush=True)
+        print(
+            f"{OUT.bold_green('[上传]')} {OUT.bold_cyan(key)}: "
+            f"{OUT.bold_yellow(len(recs))} 条 {OUT.dim('->')} {OUT.dim(out)}",
+            flush=True,
+        )
         rc = subprocess.run(cmd).returncode
         if rc != 0:
             failed.append((key, rc))
-            print(f"       tqsl 退出码 {rc}")
+            print(ERR.bold_red(f"       tqsl 退出码 {rc}"), file=sys.stderr)
         else:
             uploaded.append(key)
 
     print()
     if tmpdir is not None:
-        print(f"临时 adi 文件保留在: {tmpdir}")
+        print(f"{OUT.dim('临时 adi 文件保留在:')} {OUT.dim(tmpdir)}")
     if no_grid:
-        print(f"注意: {no_grid} 条记录没有 MY_GRIDSQUARE, 已跳过。")
+        print(OUT.yellow(f"⚠ 注意: {no_grid} 条记录没有 MY_GRIDSQUARE, 已跳过。"))
     if skipped:
-        print(f"已跳过台站: {', '.join(skipped)}")
+        print(f"{OUT.dim('已跳过台站:')} {', '.join(skipped)}")
     if failed:
-        print("以下台站上传失败:")
+        print(ERR.bold_red("以下台站上传失败:"), file=sys.stderr)
         for key, rc in failed:
-            print(f"  {key} (退出码 {rc})")
+            print(ERR.red(f"  {key} (退出码 {rc})"), file=sys.stderr)
         return 1
     if not uploaded:
-        print("未上传任何台站。")
+        print(OUT.dim("未上传任何台站。"))
     else:
-        print(f"上传完成 ({len(uploaded)} 个台站: {', '.join(uploaded)})。")
+        print(OUT.bold_green(f"✓ 上传完成 ({len(uploaded)} 个台站: {', '.join(uploaded)})。"))
     return 0
 
 
 def cmd_grids(args: argparse.Namespace, cfg: HamConfig) -> int:
     adi_path = Path(args.adi).expanduser().resolve() if args.adi else cfg.merged_adi
     if not adi_path.is_file():
-        print(f"错误: 文件不存在: {adi_path}", file=sys.stderr)
+        print(ERR.bold_red(f"错误: 文件不存在: {adi_path}"), file=sys.stderr)
         return 1
 
     _, records, _ = adif.parse_adi_file(adi_path)
@@ -503,37 +669,46 @@ def cmd_grids(args: argparse.Namespace, cfg: HamConfig) -> int:
         inner = groups.setdefault(key, {})
         inner[spelling] = inner.get(spelling, 0) + 1
 
-    print(f"配置: {cfg.config_path}")
-    print(f"文件: {adi_path}")
-    print(f"解析记录: {len(records)} 条")
+    print(f"{OUT.dim('配置:')} {OUT.dim(cfg.config_path)}")
+    print(f"{OUT.dim('文件:')} {OUT.cyan(adi_path)}")
+    print(f"解析记录: {OUT.bold_yellow(len(records))} 条")
 
     if groups:
-        print(f"MY_GRIDSQUARE 分布 (不区分大小写, 共 {len(groups)} 个网格):")
+        print(
+            f"{OUT.bold_cyan('MY_GRIDSQUARE 分布')} "
+            f"{OUT.dim(f'(不区分大小写, 共 {len(groups)} 个网格)')}:"
+        )
         sorted_keys = sorted(groups, key=lambda k: (-sum(groups[k].values()), k))
         for key in sorted_keys:
             inner = groups[key]
             total = sum(inner.values())
             if len(inner) == 1:
                 ((spelling, count),) = inner.items()
-                print(f"  {spelling}  {count} 条")
+                print(f"  {OUT.bold_cyan(f'{spelling:<8}')} {OUT.bold_yellow(f'{count:>4}')} 条")
             else:
                 variants = ", ".join(
                     f"{s}×{c}" for s, c in sorted(inner.items(), key=lambda x: -x[1])
                 )
-                print(f"  {key.decode('utf-8', 'replace')}  {total} 条  [{variants}]")
+                label = key.decode("utf-8", "replace")
+                print(
+                    f"  {OUT.bold_cyan(f'{label:<8}')} {OUT.bold_yellow(f'{total:>4}')} 条  "
+                    f"{OUT.dim(f'[{variants}]')}"
+                )
     else:
-        print("没有找到任何 MY_GRIDSQUARE 字段。")
+        print(OUT.yellow("没有找到任何 MY_GRIDSQUARE 字段。"))
 
     if no_grid_records:
-        print(f"无 MY_GRIDSQUARE 的记录 (共 {len(no_grid_records)} 条):")
+        print(OUT.bold_yellow(f"\n⚠ 无 MY_GRIDSQUARE 的记录 (共 {len(no_grid_records)} 条):"))
         for idx, rec in enumerate(no_grid_records, 1):
-            print(f"  [{idx}] {adif.readable_record(rec)}")
+            print(f"  {OUT.yellow(f'[{idx}]')} {_fmt_qso_line(rec)}")
+    else:
+        print(OUT.green("\n✓ 全部记录均包含 MY_GRIDSQUARE。"))
     return 0
 
 
 def cmd_status(args: argparse.Namespace, cfg: HamConfig) -> int:
     if not cfg.merged_adi.is_file():
-        print(f"未找到 {cfg.merged_adi}，请先运行 `hamlog sync`。", file=sys.stderr)
+        print(ERR.bold_red(f"未找到 {cfg.merged_adi}，请先运行 `hamlog sync`。"), file=sys.stderr)
         return 1
 
     _, records, anoms = adif.parse_adi_file(cfg.merged_adi)
@@ -551,19 +726,24 @@ def cmd_status(args: argparse.Namespace, cfg: HamConfig) -> int:
         if adif.field_value(r, b"CALL").strip()
     }
 
-    print(f"配置文件: {cfg.config_path}")
-    print(f"日志目录: {cfg.log_dir}")
-    print(f"总表文件: {cfg.merged_adi}")
-    print(f"总 QSO:   {len(records)} 条 (独立呼号 {len(calls)} 个)")
+    print(f"{OUT.dim('配置文件:')} {OUT.dim(cfg.config_path)}")
+    print(f"{OUT.dim('日志目录:')} {OUT.cyan(cfg.log_dir)}")
+    print(f"{OUT.dim('总表文件:')} {OUT.cyan(cfg.merged_adi)}")
+    print(
+        f"{OUT.bold_cyan('总 QSO  :')} {OUT.bold_green(len(records))} 条 "
+        f"{OUT.dim(f'(独立呼号 {len(calls)} 个)')}"
+    )
     if anoms:
-        print(f"解析异常: {len(anoms)} 处")
-    print("模式分布: " + ", ".join(f"{m}:{c}" for m, c in modes.most_common()))
-    print("波段分布: " + ", ".join(f"{b}:{c}" for b, c in bands.most_common(12)))
+        print(OUT.bold_yellow(f"解析异常: {len(anoms)} 处"))
+    mode_str = "  ".join(f"{OUT.magenta(m)}:{OUT.bold(c)}" for m, c in modes.most_common())
+    band_str = "  ".join(f"{OUT.yellow(b)}:{OUT.bold(c)}" for b, c in bands.most_common(12))
+    print(f"{OUT.bold_cyan('模式分布:')} {mode_str}")
+    print(f"{OUT.bold_cyan('波段分布:')} {band_str}")
 
     if records:
-        print("\n最近 5 条 QSO:")
+        print(f"\n{OUT.bold_cyan('最近 5 条 QSO:')}")
         for rec in records[-5:]:
-            print(f"  {adif.readable_record(rec)}")
+            print(f"  {_fmt_qso_line(rec)}")
 
     if (cfg.log_dir / ".git").exists():
         st = subprocess.run(
@@ -571,7 +751,9 @@ def cmd_status(args: argparse.Namespace, cfg: HamConfig) -> int:
             capture_output=True,
             text=True,
         ).stdout.strip()
-        print("\nGit 状态:\n  " + "\n  ".join(st.splitlines()))
+        print(f"\n{OUT.bold_cyan('Git 状态:')}")
+        for line in st.splitlines():
+            print(f"  {_fmt_git_status_line(line)}")
     return 0
 
 
@@ -581,10 +763,10 @@ def cmd_adimark(args: argparse.Namespace, cfg: HamConfig) -> int:
         cfg.qsolog_bin if Path(cfg.qsolog_bin).is_file() else None
     )
     if qsolog_bin is None:
-        print(f"错误: 找不到 qsolog ({cfg.qsolog_bin})", file=sys.stderr)
+        print(ERR.bold_red(f"错误: 找不到 qsolog ({cfg.qsolog_bin})"), file=sys.stderr)
         return 1
     cmd = [qsolog_bin, "--adimark", str(target)]
-    print(f"[adimark] {' '.join(cmd)}")
+    print(f"{OUT.bold_cyan('[adimark]')} {OUT.cyan(qsolog_bin)} --adimark {OUT.bold(target)}")
     os.execv(qsolog_bin, cmd)
     return 0
 
@@ -603,6 +785,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--dir",
         default=None,
         help="Temporarily override [paths].log_dir from config",
+    )
+    parser.add_argument(
+        "--color",
+        choices=["auto", "always", "never"],
+        default="auto",
+        help="Colorize output (default: auto; respects NO_COLOR / CLICOLOR_FORCE)",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -655,12 +843,13 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     ns = parser.parse_args(argv)
+    _init_styles(ns.color)
     if not ns.needs_config:
         return ns.func(ns)
     try:
         cfg = load_config(Path(ns.config), log_dir_override=ns.dir)
     except (FileNotFoundError, ValueError, tomllib.TOMLDecodeError) as exc:
-        print(f"配置错误: {exc}", file=sys.stderr)
+        print(ERR.bold_red(f"配置错误: {exc}"), file=sys.stderr)
         return 1
     return ns.func(ns, cfg)
 

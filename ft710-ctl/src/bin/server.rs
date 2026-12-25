@@ -12,7 +12,7 @@
 //! direct real-time paddle keying (`morse-keyer`). See `API.md` for the full protocol.
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, IsTerminal, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, SyncSender, TrySendError};
@@ -89,9 +89,63 @@ struct Cli {
     verbose: bool,
 }
 
+fn stream_color_enabled(is_tty: bool) -> bool {
+    if std::env::var_os("NO_COLOR").is_some() {
+        return false;
+    }
+    if let Ok(v) = std::env::var("CLICOLOR_FORCE") {
+        if !v.is_empty() && v != "0" {
+            return true;
+        }
+    }
+    is_tty
+}
+
+fn paint(enabled: bool, code: &str, text: &str) -> String {
+    if enabled {
+        format!("\x1b[{code}m{text}\x1b[0m")
+    } else {
+        text.to_string()
+    }
+}
+
+fn tag_color_code(tag: &str) -> &'static str {
+    if tag.starts_with("rig/") {
+        "36" // cyan
+    } else if tag == "key" || tag == "ptt" {
+        "1;33" // bold yellow
+    } else if tag.starts_with("api ") {
+        if tag.contains("->") {
+            "34" // blue
+        } else {
+            "35" // magenta
+        }
+    } else if tag.starts_with("tcp ") {
+        "32" // green
+    } else {
+        "1" // bold
+    }
+}
+
+fn log_ok(msg: &str) {
+    let c = stream_color_enabled(std::io::stdout().is_terminal());
+    println!("{} {msg}", paint(c, "1;32", "[OK]"));
+}
+
+fn log_warn(msg: &str) {
+    let c = stream_color_enabled(std::io::stderr().is_terminal());
+    eprintln!("{} {msg}", paint(c, "1;33", "[WARN]"));
+}
+
+fn log_err(msg: &str) {
+    let c = stream_color_enabled(std::io::stderr().is_terminal());
+    eprintln!("{} {msg}", paint(c, "1;31", "[ERR]"));
+}
+
 #[derive(Clone, Copy)]
 struct Logger {
     enabled: bool,
+    color: bool,
     start: Instant,
 }
 
@@ -99,6 +153,7 @@ impl Logger {
     fn new(enabled: bool) -> Self {
         Self {
             enabled,
+            color: stream_color_enabled(std::io::stderr().is_terminal()),
             start: Instant::now(),
         }
     }
@@ -108,7 +163,9 @@ impl Logger {
             return;
         }
         let secs = self.start.elapsed().as_secs_f64();
-        eprintln!("[+{secs:8.3}s] [{tag}] {msg}");
+        let ts = paint(self.color, "2", &format!("[+{secs:8.3}s]"));
+        let tag_s = paint(self.color, tag_color_code(tag), &format!("[{tag}]"));
+        eprintln!("{ts} {tag_s} {msg}");
     }
 
     fn log_cat(&self, ex: &CatExchange) {
@@ -239,7 +296,7 @@ impl KeyerHardware {
                         line.label()
                     ),
                 );
-                eprintln!("ft710-ctl: keyer disconnected ({path}: {e})");
+                log_err(&format!("ft710-ctl: keyer disconnected ({path}: {e})"));
                 self.open = None;
             }
         }
@@ -621,7 +678,7 @@ fn rig_monitor_loop(
         if !cfg.dry_run {
             let mut s = state.lock().unwrap();
             if let Some(lost) = s.hw.check_health() {
-                eprintln!("ft710-ctl: keyer disconnected ({lost})");
+                log_err(&format!("ft710-ctl: keyer disconnected ({lost})"));
                 if s.engine.is_busy() || s.manual_key_owner.is_some() {
                     s.manual_key_owner = None;
                     let delta = s.engine.abort();
@@ -631,7 +688,7 @@ fn rig_monitor_loop(
         }
         if !cfg.no_rig {
             if let Some(lost) = rig.check_health() {
-                eprintln!("ft710-ctl: rig CAT disconnected ({lost})");
+                log_err(&format!("ft710-ctl: rig CAT disconnected ({lost})"));
             }
         }
 
@@ -657,15 +714,15 @@ fn rig_monitor_loop(
                     Ok(port) => {
                         state.lock().unwrap().hw.attach(path.clone(), port);
                         last_keyer_err.clear();
-                        println!(
+                        log_ok(&format!(
                             "ft710-ctl: keyer connected on {path} (key {}, ptt {})",
                             cfg.key_label, cfg.ptt_label
-                        );
+                        ));
                     }
                     Err(e) => {
                         let msg = format!("{path}: {e}");
                         if last_keyer_err != msg {
-                            eprintln!("ft710-ctl: waiting to open keyer {msg}");
+                            log_warn(&format!("ft710-ctl: waiting to open keyer {msg}"));
                             last_keyer_err = msg;
                         }
                     }
@@ -680,15 +737,15 @@ fn rig_monitor_loop(
                     Ok(port) => {
                         rig.attach(path.clone(), port);
                         last_cat_err.clear();
-                        println!(
+                        log_ok(&format!(
                             "ft710-ctl: rig CAT connected on {path} ({} baud)",
                             cfg.rig_baud
-                        );
+                        ));
                     }
                     Err(e) => {
                         let msg = format!("{path}: {e}");
                         if last_cat_err != msg {
-                            eprintln!("ft710-ctl: waiting to open rig CAT {msg}");
+                            log_warn(&format!("ft710-ctl: waiting to open rig CAT {msg}"));
                             last_cat_err = msg;
                         }
                     }
@@ -703,14 +760,14 @@ fn main() {
     let logger = Logger::new(cli.verbose);
 
     if !cli.wpm.is_finite() || cli.wpm <= 0.0 {
-        eprintln!("invalid --wpm {} (must be > 0)", cli.wpm);
+        log_err(&format!("invalid --wpm {} (must be > 0)", cli.wpm));
         std::process::exit(1);
     }
 
     let key_line = match parse_line(&cli.line) {
         Some(l) => l,
         None => {
-            eprintln!("unknown --line {} (expected dtr or rts)", cli.line);
+            log_err(&format!("unknown --line {} (expected dtr or rts)", cli.line));
             std::process::exit(1);
         }
     };
@@ -721,10 +778,10 @@ fn main() {
         match parse_line(&cli.ptt_line) {
             Some(l) => Some(l),
             None => {
-                eprintln!(
+                log_err(&format!(
                     "unknown --ptt-line {} (expected rts, dtr, or off)",
                     cli.ptt_line
-                );
+                ));
                 std::process::exit(1);
             }
         }
@@ -748,7 +805,9 @@ fn main() {
                 port,
             }),
             Err(e) => {
-                eprintln!("ft710-ctl: failed to open keyer {path}: {e} (will keep retrying)");
+                log_warn(&format!(
+                    "ft710-ctl: failed to open keyer {path}: {e} (will keep retrying)"
+                ));
                 None
             }
         })
@@ -761,7 +820,9 @@ fn main() {
         target.and_then(|path| match open_cat_port(path, cli.rig_baud) {
             Ok(port) => Some((path.clone(), port)),
             Err(e) => {
-                eprintln!("ft710-ctl: failed to open rig CAT {path}: {e} (will keep retrying)");
+                log_warn(&format!(
+                    "ft710-ctl: failed to open rig CAT {path}: {e} (will keep retrying)"
+                ));
                 None
             }
         })
@@ -823,38 +884,57 @@ fn main() {
     let listener = match TcpListener::bind(&addr) {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("failed to bind {addr}: {e}");
+            log_err(&format!("failed to bind {addr}: {e}"));
             std::process::exit(1);
         }
     };
     let _ = listener.set_nonblocking(true);
 
+    let out_color = stream_color_enabled(std::io::stdout().is_terminal());
     let keyer_desc = if cli.dry_run {
-        "dry-run (no serial)".to_string()
+        paint(out_color, "2", "dry-run (no serial)")
     } else {
         match state.lock().unwrap().hw.current_path() {
-            Some(p) => format!("{p} (key {}, ptt {})", cli.line, cli.ptt_line),
-            None => format!(
-                "waiting for FT-710 ({})",
-                cli.serial.as_deref().unwrap_or("CP2105 if01")
+            Some(p) => paint(
+                out_color,
+                "32",
+                &format!("{p} (key {}, ptt {})", cli.line, cli.ptt_line),
+            ),
+            None => paint(
+                out_color,
+                "33",
+                &format!(
+                    "waiting for FT-710 ({})",
+                    cli.serial.as_deref().unwrap_or("CP2105 if01")
+                ),
             ),
         }
     };
     let rig_desc = if cli.no_rig {
-        "disabled".to_string()
+        paint(out_color, "2", "disabled")
     } else {
         match rig.current_path() {
-            Some(p) => format!("{p} ({} baud)", cli.rig_baud),
-            None => format!(
-                "waiting for FT-710 ({})",
-                cli.rig_device.as_deref().unwrap_or("CP2105 if00")
+            Some(p) => paint(out_color, "32", &format!("{p} ({} baud)", cli.rig_baud)),
+            None => paint(
+                out_color,
+                "33",
+                &format!(
+                    "waiting for FT-710 ({})",
+                    cli.rig_device.as_deref().unwrap_or("CP2105 if00")
+                ),
             ),
         }
     };
+    let wpm_desc = paint(out_color, "1;33", &format!("{} WPM", format_wpm(cli.wpm)));
+    let verbose_desc = if cli.verbose {
+        paint(out_color, "35", " (verbose)")
+    } else {
+        String::new()
+    };
     println!(
-        "ft710-ctl server listening on {addr}, keyer: {keyer_desc}, rig CAT: {rig_desc}, {} WPM{}",
-        format_wpm(cli.wpm),
-        if cli.verbose { " (verbose)" } else { "" }
+        "{} listening on {}, keyer: {keyer_desc}, rig CAT: {rig_desc}, {wpm_desc}{verbose_desc}",
+        paint(out_color, "1;36", "ft710-ctl server"),
+        paint(out_color, "1;32", &addr),
     );
 
     let next_client_id = AtomicU64::new(1);
@@ -873,7 +953,7 @@ fn main() {
                 thread::sleep(Duration::from_millis(50));
             }
             Err(e) => {
-                eprintln!("accept error: {e}");
+                log_err(&format!("accept error: {e}"));
                 break;
             }
         }
