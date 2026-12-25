@@ -2,6 +2,8 @@
 
 Personal amateur radio (BD4WMQ) station software, RP2040 hardware firmware, and log management toolkit.
 
+> Full station architecture, dual-RP2040 silent-battery / TX-charger gating workflow, and daily cheat sheet: **[STATION.md](./STATION.md)** (中文).
+
 ## Repository Layout
 
 | Directory | What it is |
