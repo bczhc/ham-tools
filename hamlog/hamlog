@@ -1,0 +1,463 @@
+#!/usr/bin/env python3
+"""hamlog — Unified ADIF log management CLI for BD4WMQ.
+
+Subcommands:
+  sync    Export qsolog, safely sync live WSJT-X log, back up DBs, and rebuild merged_all.adi
+  merge   Recursively merge all .adi files in a directory into one deduplicated, sorted ADI
+  lotw    Split an ADI by MY_GRIDSQUARE and upload each station location via tqsl
+  grids   Show MY_GRIDSQUARE distribution and list QSOs missing MY_GRIDSQUARE
+  status  Show QSO counts, band/mode breakdown, recent QSOs, and log git status
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+
+# Allow running via symlink from ~/bin/hamlog
+_SCRIPT_DIR = Path(__file__).resolve().parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+
+import adif  # noqa: E402
+
+DEFAULT_LOG_DIR = Path(
+    os.environ.get("HAMLOG_DIR", str(Path.home() / "Documents" / "业余无线电" / "日志"))
+)
+DEFAULT_WSJTX_LIVE = Path(
+    os.environ.get("WSJTX_LOG_ADI", str(Path.home() / ".local" / "share" / "WSJT-X" / "wsjtx_log.adi"))
+)
+DEFAULT_QSOLOG_DB = Path.home() / ".config" / "bczhc" / "qsolog" / "log.db"
+DEFAULT_NOT1MM_DB = Path.home() / ".local" / "share" / "not1mm" / "ham.db"
+
+IGNORED_DIRS = frozenset({".git", ".backups", "__pycache__", "legacy", ".lagacy"})
+
+
+def _find_qsolog_bin() -> str | None:
+    for candidate in ("qsolog", "qsolog_0.1.0_amd64.AppImage"):
+        found = shutil.which(candidate)
+        if found:
+            return found
+    fallback = Path.home() / "bin" / "qsolog_0.1.0_amd64.AppImage"
+    return str(fallback) if fallback.is_file() else None
+
+
+def discover_adi_files(directory: Path, exclude_output: Path | None = None) -> list[Path]:
+    """Find all .adi files under directory, skipping ignored dirs and output file."""
+    excl = exclude_output.resolve() if exclude_output else None
+    result: list[Path] = []
+    for p in sorted(directory.rglob("*.adi")):
+        if not p.is_file():
+            continue
+        if excl is not None and p.resolve() == excl:
+            continue
+        rel_parts = p.relative_to(directory).parts
+        if any(part in IGNORED_DIRS for part in rel_parts[:-1]):
+            continue
+        result.append(p)
+    return result
+
+
+def sync_wsjtx_lossless(live_path: Path, wsjtx_dir: Path) -> tuple[int, int]:
+    """Sync live wsjtx_log.adi into wsjtx/current.adi without ever losing rotated QSOs.
+
+    If previous current.adi contains any QSOs no longer present in live_path
+    (e.g. after clearing/rotating WSJT-X's log), those QSOs are automatically
+    preserved into wsjtx/archive.adi before updating current.adi.
+
+    Returns (live_count, archived_newly_added).
+    """
+    if not live_path.is_file():
+        raise FileNotFoundError(f"WSJT-X live log not found: {live_path}")
+
+    wsjtx_dir.mkdir(parents=True, exist_ok=True)
+    current_path = wsjtx_dir / "current.adi"
+    archive_path = wsjtx_dir / "archive.adi"
+
+    _, live_recs, live_anoms = adif.parse_adi_file(live_path)
+    if live_anoms:
+        print(f"⚠ WSJT-X live log 解析提示 ({len(live_anoms)}):", file=sys.stderr)
+        for a in live_anoms:
+            print(f"  {a}", file=sys.stderr)
+    live_keys = {adif.canonical_key(r) for r in live_recs}
+
+    archived_added = 0
+    if current_path.is_file():
+        _, prev_recs, _ = adif.parse_adi_file(current_path)
+        missing_from_live = [r for r in prev_recs if adif.canonical_key(r) not in live_keys]
+        if missing_from_live:
+            existing_archive: list[adif.Record] = []
+            if archive_path.is_file():
+                _, existing_archive, _ = adif.parse_adi_file(archive_path)
+            before = len(existing_archive)
+            merged_archive, _, _ = adif.merge_records([existing_archive, missing_from_live])
+            archived_added = len(merged_archive) - before
+            if archived_added > 0 or not archive_path.is_file():
+                adif.write_adi_file(archive_path, merged_archive, header=adif.make_header("HAMLOG-ARCHIVE"))
+
+    shutil.copy2(live_path, current_path)
+    return len(live_recs), archived_added
+
+
+def cmd_merge(args: argparse.Namespace) -> int:
+    directory = Path(args.directory).resolve() if args.directory else Path(args.dir).resolve()
+    if args.output:
+        out_p = Path(args.output)
+        output = (directory / out_p) if not out_p.is_absolute() else out_p
+    else:
+        output = directory / "merged_all.adi"
+    output = output.resolve()
+
+    files = discover_adi_files(directory, exclude_output=output)
+    record_lists: list[list[adif.Record]] = []
+    anomalies: list[str] = []
+    for f in files:
+        _, recs, anoms = adif.parse_adi_file(f)
+        anomalies.extend(anoms)
+        record_lists.append(recs)
+
+    records, total, dups = adif.merge_records(record_lists, sort=True)
+    adif.write_adi_file(output, records, header=adif.make_header("HAMLOG"), strip_date_type=True)
+
+    print(f"处理文件 {len(files)} 个:")
+    for f in files:
+        print(f"  {f.relative_to(directory)}")
+    print(f"解析记录: {total}")
+    print(f"去重记录: {dups}")
+    print(f"写入记录: {len(records)} (已按日期时间排序)")
+    print(f"输出文件: {output}")
+
+    if anomalies:
+        print(f"\n⚠ 发现 {len(anomalies)} 处无法解析/异常内容:")
+        for a in anomalies:
+            print(f"  {a}")
+    else:
+        print("\n未发现无法解析的异常内容。")
+    return 0
+
+
+def cmd_sync(args: argparse.Namespace) -> int:
+    log_dir = Path(args.dir).resolve()
+    if not log_dir.is_dir():
+        print(f"错误: 日志目录不存在: {log_dir}", file=sys.stderr)
+        return 1
+
+    # 1. Export qsolog
+    if not args.no_qsolog:
+        qsolog_bin = _find_qsolog_bin()
+        if qsolog_bin is None:
+            print("警告: 找不到 qsolog 可执行文件，跳过导出 qsolog.adi", file=sys.stderr)
+        else:
+            qsolog_out = log_dir / "qsolog.adi"
+            print(f"[1/4] 导出 qsolog -> {qsolog_out.name}")
+            subprocess.run([qsolog_bin, "--export-adi", str(qsolog_out)], check=True)
+    else:
+        print("[1/4] 跳过 qsolog 导出 (--no-qsolog)")
+
+    # 2. Backup live SQLite DBs into .backups/ (gitignored, ignored by merge)
+    backup_dir = log_dir / ".backups"
+    backup_dir.mkdir(exist_ok=True)
+    backed = []
+    for src, name in (
+        (DEFAULT_QSOLOG_DB, "qsolog.db"),
+        (DEFAULT_NOT1MM_DB, "not1mm-ham.db"),
+    ):
+        if src.is_file():
+            shutil.copy2(src, backup_dir / name)
+            backed.append(name)
+    if backed:
+        print(f"[2/4] 备份数据库 -> .backups/ ({', '.join(backed)})")
+    else:
+        print("[2/4] 未找到本地 SQLite 数据库，跳过备份")
+
+    # 3. Lossless WSJT-X sync
+    if not args.no_wsjtx:
+        live_wsjtx = Path(args.wsjtx_live)
+        if live_wsjtx.is_file():
+            live_n, arch_added = sync_wsjtx_lossless(live_wsjtx, log_dir / "wsjtx")
+            msg = f"[3/4] 同步 WSJT-X -> wsjtx/current.adi ({live_n} 条)"
+            if arch_added:
+                msg += f"，并自动归档 {arch_added} 条历史记录至 wsjtx/archive.adi"
+            print(msg)
+        else:
+            print(f"[3/4] 警告: 未找到 {live_wsjtx}，跳过 WSJT-X 同步", file=sys.stderr)
+    else:
+        print("[3/4] 跳过 WSJT-X 同步 (--no-wsjtx)")
+
+    # 4. Merge everything -> merged_all.adi
+    print("[4/4] 合并全部 ADIF -> merged_all.adi")
+    merge_ns = argparse.Namespace(dir=str(log_dir), directory=str(log_dir), output=None)
+    rc = cmd_merge(merge_ns)
+    if rc != 0:
+        return rc
+
+    # 5. Git status / optional auto-commit if log_dir is a git repo
+    if (log_dir / ".git").exists():
+        st = subprocess.run(
+            ["git", "-C", str(log_dir), "status", "-s"],
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        if st:
+            print("\n日志仓库变更:")
+            for line in st.splitlines():
+                print(f"  {line}")
+            if args.commit:
+                _, recs, _ = adif.parse_adi_file(log_dir / "merged_all.adi")
+                stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+                subprocess.run(["git", "-C", str(log_dir), "add", "-A"], check=True)
+                subprocess.run(
+                    ["git", "-C", str(log_dir), "commit", "-m", f"log: sync {stamp} ({len(recs)} QSOs)"],
+                    check=True,
+                )
+        else:
+            print("\n日志仓库无新变更。")
+    return 0
+
+
+def cmd_lotw(args: argparse.Namespace) -> int:
+    adi_path = Path(args.adi) if args.adi else Path(args.dir) / "merged_all.adi"
+    if not adi_path.is_file():
+        print(f"错误: 文件不存在: {adi_path}", file=sys.stderr)
+        return 1
+
+    header, records, anoms = adif.parse_adi_file(adi_path)
+    if anoms:
+        print(f"⚠ 解析提示 ({len(anoms)}):", file=sys.stderr)
+        for a in anoms:
+            print(f"  {a}", file=sys.stderr)
+
+    grouped: dict[str, list[adif.Record]] = {}
+    no_grid = 0
+    for rec in records:
+        grid = adif.field_value(rec, b"MY_GRIDSQUARE").strip()
+        if not grid:
+            no_grid += 1
+            continue
+        key = grid.decode("utf-8", "replace").upper()
+        grouped.setdefault(key, []).append(rec)
+
+    print(f"文件: {adi_path}")
+    print(f"解析记录: {len(records)} 条")
+    print("将按以下台站地址(网格大写)上传:")
+    for key in sorted(grouped):
+        print(f"  {key}: {len(grouped[key])} 条")
+    if no_grid:
+        print(f"  无 MY_GRIDSQUARE(跳过): {no_grid} 条")
+    flags = "-a " + args.action + (" -f " + args.verify if args.verify else "")
+    print(f"  tqsl 参数: {flags}\n")
+
+    if not grouped:
+        print("没有可上传的记录。")
+        return 0
+
+    tmpdir: Path | None = None
+    uploaded: list[str] = []
+    skipped: list[str] = []
+    failed: list[tuple[str, int]] = []
+    keys = sorted(grouped)
+    for idx, key in enumerate(keys):
+        recs = grouped[key]
+        try:
+            answer = input(f"是否上传 {key} ({len(recs)} 条)? [y/N/q]: ").strip().lower()
+        except EOFError:
+            print()
+            skipped.extend(keys[idx:])
+            break
+        if answer in ("q", "quit"):
+            print("已终止后续上传。")
+            skipped.extend(keys[idx:])
+            break
+        if answer not in ("y", "yes"):
+            print(f"[跳过] {key}")
+            skipped.append(key)
+            continue
+
+        if tmpdir is None:
+            tmpdir = Path(tempfile.mkdtemp(prefix="hamlog-lotw-"))
+        out = tmpdir / f"{key}.adi"
+        adif.write_adi_file(out, recs, header=header or adif.make_header("HAMLOG"), strip_date_type=False)
+
+        cmd = ["tqsl", "-d", "-u", "-a", args.action]
+        if args.verify:
+            cmd += ["-f", args.verify]
+        cmd += ["-x", "-l", key, str(out)]
+        print(f"[上传] {key}: {len(recs)} 条 -> {out}", flush=True)
+        rc = subprocess.run(cmd).returncode
+        if rc != 0:
+            failed.append((key, rc))
+            print(f"       tqsl 退出码 {rc}")
+        else:
+            uploaded.append(key)
+
+    print()
+    if tmpdir is not None:
+        print(f"临时 adi 文件保留在: {tmpdir}")
+    if no_grid:
+        print(f"注意: {no_grid} 条记录没有 MY_GRIDSQUARE, 已跳过。")
+    if skipped:
+        print(f"已跳过台站: {', '.join(skipped)}")
+    if failed:
+        print("以下台站上传失败:")
+        for key, rc in failed:
+            print(f"  {key} (退出码 {rc})")
+        return 1
+    if not uploaded:
+        print("未上传任何台站。")
+    else:
+        print(f"上传完成 ({len(uploaded)} 个台站: {', '.join(uploaded)})。")
+    return 0
+
+
+def cmd_grids(args: argparse.Namespace) -> int:
+    adi_path = Path(args.adi) if args.adi else Path(args.dir) / "merged_all.adi"
+    if not adi_path.is_file():
+        print(f"错误: 文件不存在: {adi_path}", file=sys.stderr)
+        return 1
+
+    _, records, _ = adif.parse_adi_file(adi_path)
+
+    groups: dict[bytes, dict[str, int]] = {}
+    no_grid_records: list[adif.Record] = []
+    for rec in records:
+        grid = adif.field_value(rec, b"MY_GRIDSQUARE").strip()
+        if not grid:
+            no_grid_records.append(rec)
+            continue
+        key = grid.upper()
+        spelling = grid.decode("utf-8", "replace")
+        inner = groups.setdefault(key, {})
+        inner[spelling] = inner.get(spelling, 0) + 1
+
+    print(f"文件: {adi_path}")
+    print(f"解析记录: {len(records)} 条")
+
+    if groups:
+        print(f"MY_GRIDSQUARE 分布 (不区分大小写, 共 {len(groups)} 个网格):")
+        sorted_keys = sorted(groups, key=lambda k: (-sum(groups[k].values()), k))
+        for key in sorted_keys:
+            inner = groups[key]
+            total = sum(inner.values())
+            if len(inner) == 1:
+                ((spelling, count),) = inner.items()
+                print(f"  {spelling}  {count} 条")
+            else:
+                variants = ", ".join(
+                    f"{s}×{c}" for s, c in sorted(inner.items(), key=lambda x: -x[1])
+                )
+                print(f"  {key.decode('utf-8', 'replace')}  {total} 条  [{variants}]")
+    else:
+        print("没有找到任何 MY_GRIDSQUARE 字段。")
+
+    if no_grid_records:
+        print(f"无 MY_GRIDSQUARE 的记录 (共 {len(no_grid_records)} 条):")
+        for idx, rec in enumerate(no_grid_records, 1):
+            print(f"  [{idx}] {adif.readable_record(rec)}")
+    return 0
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    log_dir = Path(args.dir).resolve()
+    merged = log_dir / "merged_all.adi"
+    if not merged.is_file():
+        print(f"未找到 {merged}，请先运行 `hamlog sync`。", file=sys.stderr)
+        return 1
+
+    _, records, anoms = adif.parse_adi_file(merged)
+    modes = Counter(
+        (adif.field_value(r, b"MODE").decode("utf-8", "replace").strip().upper() or "UNKNOWN")
+        for r in records
+    )
+    bands = Counter(
+        (adif.field_value(r, b"BAND").decode("utf-8", "replace").strip().lower() or "unknown")
+        for r in records
+    )
+    calls = {
+        adif.field_value(r, b"CALL").decode("utf-8", "replace").strip().upper()
+        for r in records
+        if adif.field_value(r, b"CALL").strip()
+    }
+
+    print(f"日志目录: {log_dir}")
+    print(f"总 QSO:   {len(records)} 条 (独立呼号 {len(calls)} 个)")
+    if anoms:
+        print(f"解析异常: {len(anoms)} 处")
+    print("模式分布: " + ", ".join(f"{m}:{c}" for m, c in modes.most_common()))
+    print("波段分布: " + ", ".join(f"{b}:{c}" for b, c in bands.most_common(12)))
+
+    if records:
+        print("\n最近 5 条 QSO:")
+        for rec in records[-5:]:
+            print(f"  {adif.readable_record(rec)}")
+
+    if (log_dir / ".git").exists():
+        st = subprocess.run(
+            ["git", "-C", str(log_dir), "status", "-sb"],
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        print(f"\nGit 状态:\n  " + "\n  ".join(st.splitlines()))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="hamlog",
+        description="Unified ADIF log management CLI (sync / merge / lotw / grids / status)",
+    )
+    parser.add_argument(
+        "--dir",
+        default=str(DEFAULT_LOG_DIR),
+        help=f"Log root directory (default: {DEFAULT_LOG_DIR}, or $HAMLOG_DIR)",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_sync = sub.add_parser("sync", help="Export qsolog, sync WSJT-X, back up DBs, and rebuild merged_all.adi")
+    p_sync.add_argument("-c", "--commit", action="store_true", help="Auto-commit changes if log dir is a git repo")
+    p_sync.add_argument("--no-qsolog", action="store_true", help="Skip exporting qsolog.adi")
+    p_sync.add_argument("--no-wsjtx", action="store_true", help="Skip syncing live WSJT-X log")
+    p_sync.add_argument("--wsjtx-live", default=str(DEFAULT_WSJTX_LIVE), help="Path to live WSJT-X wsjtx_log.adi")
+    p_sync.set_defaults(func=cmd_sync)
+
+    p_merge = sub.add_parser("merge", help="Recursively merge all .adi files in a directory")
+    p_merge.add_argument("directory", nargs="?", default=None, help="Directory to scan (default: --dir)")
+    p_merge.add_argument("output", nargs="?", default=None, help="Output ADI path (default: <dir>/merged_all.adi)")
+    p_merge.set_defaults(func=cmd_merge)
+
+    p_lotw = sub.add_parser("lotw", help="Split ADI by MY_GRIDSQUARE and upload to LoTW via tqsl")
+    p_lotw.add_argument("adi", nargs="?", default=None, help="ADI file (default: <dir>/merged_all.adi)")
+    p_lotw.add_argument(
+        "-a", "--action", choices=["abort", "all", "compliant", "ask"], default="compliant",
+        help="tqsl action for non-compliant/duplicate QSOs (default: compliant)",
+    )
+    p_lotw.add_argument(
+        "-f", "--verify", choices=["ignore", "report", "update"], default=None,
+        help="tqsl QTH verification mode",
+    )
+    p_lotw.set_defaults(func=cmd_lotw)
+
+    p_grids = sub.add_parser("grids", help="Show MY_GRIDSQUARE stats and missing-grid QSOs")
+    p_grids.add_argument("adi", nargs="?", default=None, help="ADI file (default: <dir>/merged_all.adi)")
+    p_grids.set_defaults(func=cmd_grids)
+
+    p_status = sub.add_parser("status", help="Show summary stats and git status of the log repository")
+    p_status.set_defaults(func=cmd_status)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    ns = parser.parse_args(argv)
+    return ns.func(ns)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
