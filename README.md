@@ -21,24 +21,6 @@ Personal amateur radio (BD4WMQ) station software, RP2040 hardware firmware, and 
 - **CW Keyer library**: `/home/bczhc/code/cw-keyer` (`git@github.com:bczhc/cw-keyer.git`)
 - **Config file (single source of truth)**: `~/.config/bczhc/ham.toml` (template: [hamlog/ham.example.toml](./hamlog/ham.example.toml))
 
-## Install Symlinks (`~/bin`)
-
-```bash
-./install-links.sh
-```
-
-Every binary in `~/bin` is a direct symlink (no hidden argument injection):
-
-| Command | Target |
-|---|---|
-| `ft710-server` | `ft710-ctl/target/release/server` |
-| `cw-tui` | `ft710-ctl/target/release/cw-tui` |
-| `ft8-tui` | `/mnt/nvme/open-source/wsjtx/ft8-tui/target/release/ft8-tui` |
-| `not1mm` | `/mnt/nvme/open-source/not1mm/venv/bin/not1mm` |
-| `qsolog` | `~/bin/qsolog.AppImage` |
-| `adimark` | pure pass-through `qsolog --adimark "$@"` |
-| `hamlog` | `hamlog/hamlog` (reads `~/.config/bczhc/ham.toml`) |
-
 ## Building
 
 ```bash
